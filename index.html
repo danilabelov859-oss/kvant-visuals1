@@ -4,14 +4,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>KVANT VISUALS — Minecraft Визуалы</title>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
     <style>
         :root {
             --bg: #000000;
             --card: #0a0a0a;
             --card-border: #262626;
-            --accent: #ffffff;
             --green: #4ade80;
-            --yellow: #facc15;
             --red: #f87171;
             --text: #ffffff;
             --muted: #b3b3b3;
@@ -98,8 +98,8 @@
             position: sticky;
             top: 0;
             z-index: 50;
-            background: rgba(0, 0, 0, 0.95);
-            backdrop-filter: blur(8px);
+            background: rgba(0, 0, 0, 0.92);
+            backdrop-filter: blur(12px);
             border-bottom: 1px solid var(--card-border);
         }
         .topbar-inner {
@@ -121,53 +121,84 @@
             user-select: none;
             text-shadow: 0 0 12px rgba(255,255,255,0.4);
         }
-        .nav-tabs {
-            display: flex;
-            gap: 8px;
-            flex-wrap: wrap;
+        .nav-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+
+        /* ЧЁРНОЕ ЖИДКОЕ СТЕКЛО ДЛЯ КНОПОК */
+        .liquid-glass {
+            position: relative;
+            overflow: hidden;
+            color: #ffffff;
+            background: linear-gradient(135deg, rgba(28, 28, 34, 0.78), rgba(5, 5, 8, 0.62));
+            border: 1px solid rgba(255, 255, 255, 0.26);
+            backdrop-filter: blur(16px) saturate(160%);
+            -webkit-backdrop-filter: blur(16px) saturate(160%);
+            box-shadow:
+                0 8px 24px rgba(0, 0, 0, 0.65),
+                inset 0 1px 1px rgba(255, 255, 255, 0.38),
+                inset 0 -1px 1px rgba(255, 255, 255, 0.08);
+            transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease, border-color 0.2s ease;
         }
+        .liquid-glass::before {
+            content: "";
+            position: absolute;
+            top: -50%;
+            left: -65%;
+            width: 55%;
+            height: 200%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.22), transparent);
+            transform: rotate(25deg);
+            transition: left 0.55s ease;
+            pointer-events: none;
+        }
+        .liquid-glass:hover::before { left: 125%; }
+        .liquid-glass:hover {
+            transform: translateY(-1px);
+            background: linear-gradient(135deg, rgba(46, 46, 56, 0.88), rgba(12, 12, 16, 0.72));
+            border-color: rgba(255, 255, 255, 0.55);
+            box-shadow:
+                0 10px 28px rgba(0, 0, 0, 0.75),
+                inset 0 1px 1.5px rgba(255, 255, 255, 0.55),
+                0 0 14px rgba(255, 255, 255, 0.12);
+        }
+        .liquid-glass:active { transform: translateY(1px) scale(0.99); }
+
         .nav-btn {
-            background: transparent;
-            border: 1px solid transparent;
-            color: var(--muted);
             padding: 8px 14px;
-            border-radius: 10px;
+            border-radius: 12px;
             cursor: pointer;
             font-size: 14px;
             font-weight: 600;
-            transition: 0.2s;
-        }
-        .nav-btn:hover {
-            color: #ffffff;
-            border-color: #333;
         }
         .nav-btn.active {
-            color: #000000;
-            background: #ffffff;
             border-color: #ffffff;
+            box-shadow:
+                0 6px 20px rgba(0, 0, 0, 0.7),
+                inset 0 1px 1.5px rgba(255, 255, 255, 0.65),
+                0 0 16px rgba(255, 255, 255, 0.2);
         }
         .nav-btn.admin-tab {
             display: none;
-            color: var(--green);
-            border-color: rgba(74, 222, 128, 0.4);
+            border-color: rgba(74, 222, 128, 0.5);
         }
-        .nav-btn.admin-tab.visible {
-            display: inline-block;
-        }
+        .nav-btn.admin-tab.visible { display: inline-block; }
 
         .top-user {
             display: flex;
             align-items: center;
             gap: 10px;
+            flex-wrap: wrap;
         }
         .mini-user {
             font-size: 13px;
-            color: #000;
-            background: #fff;
-            padding: 6px 10px;
+            color: #ffffff;
+            background: linear-gradient(135deg, rgba(28,28,34,0.82), rgba(5,5,8,0.68));
+            border: 1px solid rgba(255,255,255,0.32);
+            backdrop-filter: blur(12px);
+            padding: 6px 12px;
             border-radius: 999px;
             font-weight: 700;
             display: none;
+            box-shadow: inset 0 1px 1px rgba(255,255,255,0.4);
         }
         .mini-user.visible { display: inline-block; }
 
@@ -176,22 +207,14 @@
             margin: 0 auto;
             padding: 28px 16px 70px;
         }
-        .section {
-            display: none;
-            animation: fadeIn 0.25s ease;
-        }
+        .section { display: none; animation: fadeIn 0.25s ease; }
         .section.active { display: block; }
         @keyframes fadeIn {
             from { opacity: 0; transform: translateY(4px); }
             to { opacity: 1; transform: translateY(0); }
         }
 
-        /* ГЕРОЙ */
-        .hero {
-            text-align: center;
-            margin: 14px 0 36px;
-            position: relative;
-        }
+        .hero { text-align: center; margin: 14px 0 36px; position: relative; }
         .hero h1 {
             font-size: clamp(32px, 6vw, 52px);
             margin: 0 0 8px;
@@ -199,21 +222,19 @@
             color: #ffffff;
             text-shadow: 0 0 18px rgba(255,255,255,0.35);
         }
-        .hero p {
-            color: var(--muted);
-            font-size: 17px;
-            margin: 0 0 8px;
-        }
+        .hero p { color: var(--muted); font-size: 17px; margin: 0 0 8px; }
         .ny-badge {
             display: inline-block;
             margin-top: 6px;
             padding: 6px 16px;
             border-radius: 999px;
-            border: 1px solid #ffffff;
+            border: 1px solid rgba(255,255,255,0.45);
+            background: linear-gradient(135deg, rgba(28,28,34,0.7), rgba(5,5,8,0.55));
+            backdrop-filter: blur(12px);
             color: #ffffff;
             font-weight: 700;
             font-size: 14px;
-            box-shadow: 0 0 15px rgba(255,255,255,0.2);
+            box-shadow: inset 0 1px 1px rgba(255,255,255,0.45), 0 0 15px rgba(255,255,255,0.1);
         }
 
         .card {
@@ -231,11 +252,7 @@
             padding-bottom: 10px;
         }
 
-        .features {
-            list-style: none;
-            padding: 0;
-            margin: 0;
-        }
+        .features { list-style: none; padding: 0; margin: 0; }
         .features li {
             padding: 10px 0;
             border-bottom: 1px solid var(--card-border);
@@ -246,11 +263,7 @@
             color: #ffffff;
         }
         .features li:last-child { border-bottom: none; }
-        .features li::before {
-            content: "❄";
-            color: #ffffff;
-            font-weight: bold;
-        }
+        .features li::before { content: "❄"; color: #ffffff; font-weight: bold; }
 
         .pricing-grid {
             display: grid;
@@ -270,78 +283,60 @@
             justify-content: space-between;
         }
         .price-card.popular {
-            border-color: #ffffff;
-            box-shadow: 0 0 24px rgba(255, 255, 255, 0.2);
+            border-color: rgba(255,255,255,0.65);
+            box-shadow: 0 0 24px rgba(255, 255, 255, 0.18);
         }
         .pop-tag {
             position: absolute;
             top: -12px;
             left: 50%;
             transform: translateX(-50%);
-            background: #ffffff;
-            color: #000000;
+            background: #000000;
+            color: #ffffff;
             font-size: 12px;
             font-weight: 800;
-            padding: 4px 12px;
+            padding: 4px 14px;
             border-radius: 999px;
             white-space: nowrap;
+            border: 1px solid #ffffff;
+            box-shadow: 0 0 12px rgba(255,255,255,0.2);
         }
-        .plan-name {
-            font-size: 18px;
-            font-weight: 700;
-            margin-bottom: 10px;
-            color: #ffffff;
-        }
-        .old-price {
-            text-decoration: line-through;
-            color: var(--muted);
-            font-size: 15px;
-            min-height: 20px;
-        }
-        .current-price {
-            font-size: 32px;
-            font-weight: 800;
-            color: #ffffff;
-            margin: 6px 0 18px;
-        }
+        .plan-name { font-size: 18px; font-weight: 700; margin-bottom: 10px; color: #ffffff; }
+        .old-price { text-decoration: line-through; color: var(--muted); font-size: 15px; min-height: 20px; }
+        .current-price { font-size: 32px; font-weight: 800; color: #ffffff; margin: 6px 0 18px; }
 
         .btn {
-            background: #ffffff;
-            color: #000000;
-            border: none;
             padding: 11px 18px;
-            border-radius: 10px;
+            border-radius: 12px;
             font-weight: 700;
             cursor: pointer;
             text-decoration: none;
             display: inline-block;
-            transition: 0.2s;
             font-size: 14px;
             text-align: center;
+            user-select: none;
         }
-        .btn:hover { background: #d9d9d9; }
-        .btn-green { background: var(--green); color: #000; }
-        .btn-green:hover { background: #22c55e; }
-        .btn-outline {
-            background: transparent;
-            border: 1px solid #444;
-            color: #ffffff;
+        .btn-green {
+            border-color: rgba(74, 222, 128, 0.6);
+            box-shadow:
+                0 8px 24px rgba(0, 0, 0, 0.65),
+                0 0 16px rgba(74, 222, 128, 0.14),
+                inset 0 1px 1px rgba(74, 222, 128, 0.45);
         }
-        .btn-outline:hover { border-color: #ffffff; }
+        .btn-green:hover {
+            border-color: rgba(110, 255, 165, 0.85);
+            box-shadow:
+                0 10px 28px rgba(0, 0, 0, 0.75),
+                0 0 22px rgba(74, 222, 128, 0.28),
+                inset 0 1px 1.5px rgba(110, 255, 165, 0.6);
+        }
+        .btn-outline { border-color: rgba(255, 255, 255, 0.25); }
         .btn-full { width: 100%; }
 
-        .input-row {
-            display: flex;
-            gap: 10px;
-            flex-wrap: wrap;
-            margin-top: 12px;
-        }
-        input[type="text"],
-        input[type="password"],
-        input[type="number"],
-        select {
+        .input-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+        input[type="text"], input[type="password"], input[type="number"], select {
             flex: 1;
-            min-width: 180px;
+            min-width: 160px;
             background: #000000;
             border: 1px solid #3a3a3a;
             color: #ffffff;
@@ -350,15 +345,9 @@
             font-size: 14px;
             outline: none;
         }
-        input:focus, select:focus {
-            border-color: #ffffff;
-        }
+        input:focus, select:focus { border-color: #ffffff; }
 
-        .msg {
-            margin-top: 10px;
-            font-size: 14px;
-            min-height: 20px;
-        }
+        .msg { margin-top: 10px; font-size: 14px; min-height: 20px; }
         .msg-ok { color: var(--green); }
         .msg-err { color: var(--red); }
 
@@ -368,111 +357,139 @@
             border-radius: 999px;
             font-weight: 600;
             font-size: 14px;
-            border: 1px solid var(--card-border);
-            background: #050505;
+            border: 1px solid rgba(255,255,255,0.25);
+            background: linear-gradient(135deg, rgba(28,28,34,0.7), rgba(5,5,8,0.55));
+            backdrop-filter: blur(10px);
             color: #ffffff;
             margin-bottom: 16px;
+            box-shadow: inset 0 1px 1px rgba(255,255,255,0.35);
         }
         .sub-active {
-            border-color: var(--green);
+            border-color: rgba(74, 222, 128, 0.7);
             color: var(--green);
-            box-shadow: 0 0 12px rgba(74, 222, 128, 0.3);
+            background: linear-gradient(135deg, rgba(10,40,22,0.75), rgba(0,0,0,0.65));
+            box-shadow: 0 0 16px rgba(74, 222, 128, 0.25), inset 0 1px 1px rgba(74,222,128,0.4);
         }
-        .auth-tabs {
-            display: flex;
-            gap: 8px;
-            margin-bottom: 16px;
-        }
+        .auth-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
         .auth-tab {
             flex: 1;
             padding: 10px;
-            border-radius: 10px;
-            border: 1px solid var(--card-border);
-            background: transparent;
-            color: var(--muted);
+            border-radius: 12px;
             cursor: pointer;
             font-weight: 600;
         }
         .auth-tab.active {
-            background: #ffffff;
             border-color: #ffffff;
-            color: #000000;
+            box-shadow: inset 0 1px 1px rgba(255,255,255,0.55), 0 0 14px rgba(255,255,255,0.16);
         }
         .hidden { display: none !important; }
 
-        .code-list {
+        .code-list, .users-list {
             margin-top: 12px;
             background: #000;
             border: 1px solid var(--card-border);
             border-radius: 10px;
             padding: 12px;
-            font-family: monospace;
             font-size: 13px;
-            max-height: 220px;
+            max-height: 280px;
             overflow-y: auto;
         }
-        .code-item {
-            padding: 7px 0;
+        .code-item, .user-item {
+            padding: 8px 0;
             border-bottom: 1px dashed #222;
             display: flex;
             justify-content: space-between;
+            align-items: center;
             gap: 10px;
             flex-wrap: wrap;
         }
-        .code-item:last-child { border-bottom: none; }
-
-        .divider {
-            height: 1px;
-            background: var(--card-border);
-            margin: 22px 0;
+        .code-item:last-child, .user-item:last-child { border-bottom: none; }
+        .user-num {
+            display: inline-block;
+            background: #000000;
+            color: #ffffff;
+            border: 1px solid rgba(255,255,255,0.45);
+            font-weight: 800;
+            border-radius: 6px;
+            padding: 2px 8px;
+            margin-right: 8px;
+            font-size: 12px;
         }
-        footer {
-            text-align: center;
-            color: var(--muted);
-            font-size: 13px;
-            margin-top: 40px;
+        .user-sub-active { color: var(--green); font-weight: 600; }
+        .user-sub-none { color: var(--muted); }
+
+        .divider { height: 1px; background: var(--card-border); margin: 22px 0; }
+        footer { text-align: center; color: var(--muted); font-size: 13px; margin-top: 40px; }
+        .db-status { font-size: 12px; margin-top: 8px; color: var(--muted); }
+
+        /* СКРЫТОЕ МОДАЛЬНОЕ ОКНО АДМИНА */
+        .admin-modal-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 10000;
+            background: rgba(0, 0, 0, 0.78);
+            backdrop-filter: blur(8px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+        .admin-modal-overlay.active { display: flex; }
+        .admin-modal {
+            width: 100%;
+            max-width: 420px;
+            background: linear-gradient(135deg, rgba(24, 24, 30, 0.92), rgba(4, 4, 8, 0.92));
+            border: 1px solid rgba(255,255,255,0.38);
+            border-radius: 18px;
+            padding: 24px;
+            box-shadow:
+                0 20px 60px rgba(0,0,0,0.85),
+                inset 0 1px 1px rgba(255,255,255,0.55);
+            position: relative;
+        }
+        .admin-modal h2 { margin: 0 0 8px; font-size: 18px; color: #ffffff; }
+        .admin-modal p { margin: 0 0 14px; font-size: 13px; color: var(--muted); }
+        .admin-modal-close {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            width: 30px;
+            height: 30px;
+            border-radius: 8px;
+            border: 1px solid rgba(255,255,255,0.3);
+            background: rgba(0,0,0,0.5);
+            color: #fff;
+            cursor: pointer;
+            font-size: 16px;
+            line-height: 1;
         }
     </style>
 </head>
 <body>
 
-<!-- СНЕГ -->
 <div id="snow"></div>
 
-<!-- ГИРЛЯНДА -->
 <div class="garland">
-    <span class="bulb red"></span>
-    <span class="bulb green"></span>
-    <span class="bulb yellow"></span>
-    <span class="bulb blue"></span>
-    <span class="bulb white"></span>
-    <span class="bulb red"></span>
-    <span class="bulb green"></span>
-    <span class="bulb yellow"></span>
-    <span class="bulb blue"></span>
-    <span class="bulb white"></span>
-    <span class="bulb red"></span>
-    <span class="bulb green"></span>
-    <span class="bulb yellow"></span>
-    <span class="bulb blue"></span>
-    <span class="bulb white"></span>
+    <span class="bulb red"></span><span class="bulb green"></span><span class="bulb yellow"></span>
+    <span class="bulb blue"></span><span class="bulb white"></span><span class="bulb red"></span>
+    <span class="bulb green"></span><span class="bulb yellow"></span><span class="bulb blue"></span>
+    <span class="bulb white"></span><span class="bulb red"></span><span class="bulb green"></span>
+    <span class="bulb yellow"></span><span class="bulb blue"></span><span class="bulb white"></span>
 </div>
 
-<!-- ВЕРХНИЕ ОТДЕЛЫ -->
 <div class="topbar">
     <div class="topbar-inner">
         <div class="logo" onclick="showSection('home')">KVANT VISUALS</div>
-
         <div class="nav-tabs">
-            <button class="nav-btn active" id="tab-home" onclick="showSection('home')">Главная</button>
-            <button class="nav-btn" id="tab-pricing" onclick="showSection('pricing')">Тарифы и цены</button>
-            <button class="nav-btn" id="tab-account" onclick="showSection('account')">Личный кабинет</button>
-            <button class="nav-btn admin-tab" id="tab-admin" onclick="showSection('admin')">Админ-панель</button>
+            <button class="nav-btn liquid-glass active" id="tab-home" onclick="showSection('home')">Главная</button>
+            <button class="nav-btn liquid-glass" id="tab-pricing" onclick="showSection('pricing')">Тарифы и цены</button>
+            <button class="nav-btn liquid-glass hidden" id="tab-account" onclick="showSection('account')">Личный кабинет</button>
+            <button class="nav-btn liquid-glass admin-tab" id="tab-admin" onclick="showSection('admin')">Админ-панель</button>
         </div>
-
         <div class="top-user">
             <div class="mini-user" id="miniUserBadge"></div>
-            <button class="btn btn-outline" id="topAuthBtn" onclick="showSection('account')">Войти</button>
+            <button class="btn btn-outline liquid-glass" id="topLoginBtn" onclick="openAuth('login')">Войти</button>
+            <button class="btn btn-outline liquid-glass" id="topRegBtn" onclick="openAuth('register')">Регистрация</button>
         </div>
     </div>
 </div>
@@ -486,7 +503,6 @@
             <p>Визуалы для Minecraft — чисто, красиво, без лагов</p>
             <div class="ny-badge">🎄 С Новым 2027 годом! 🎅</div>
         </div>
-
         <div class="card">
             <h2>Что вы получаете при покупке</h2>
             <ul class="features">
@@ -498,11 +514,10 @@
                 <li>Быстрая выдача: файлы приходят в чате заказа FunPay сразу после оплаты</li>
             </ul>
         </div>
-
         <div class="card" style="text-align:center;">
             <h2>Готовы прокачать визуал?</h2>
-            <p style="color:var(--muted);margin-top:0;">Новогоднее настроение и скидка по промокоду <b style="color:#fff;">KVANT2027</b> ждут вас.</p>
-            <button class="btn" onclick="showSection('pricing')">Перейти к тарифам</button>
+            <p style="color:var(--muted);margin-top:0;">Скидка 10% по промокоду <b style="color:#fff;">KVANT2027</b> ждёт вас.</p>
+            <button class="btn liquid-glass" onclick="showSection('pricing')">Перейти к тарифам</button>
         </div>
     </section>
 
@@ -513,11 +528,10 @@
             <p style="color:var(--muted);font-size:14px;margin-top:0;">
                 Введите промокод <b style="color:#fff;">KVANT2027</b>, чтобы получить скидку 10%. Оплата проходит на FunPay.
             </p>
-
             <div class="input-row">
                 <input type="text" id="promoInput" placeholder="Введите промокод KVANT2027">
-                <button class="btn" onclick="applyPromo()">Применить</button>
-                <button class="btn btn-outline" onclick="clearPromo()">Сбросить</button>
+                <button class="btn liquid-glass" onclick="applyPromo()">Применить</button>
+                <button class="btn btn-outline liquid-glass" onclick="clearPromo()">Сбросить</button>
             </div>
             <div id="promoMsg" class="msg"></div>
 
@@ -528,9 +542,8 @@
                         <div class="old-price" id="old-1m"></div>
                         <div class="current-price" id="price-1m">200 ₽</div>
                     </div>
-                    <a class="btn btn-full" href="https://funpay.com/users/12309596/" target="_blank">Купить на FunPay</a>
+                    <a class="btn btn-full liquid-glass" href="https://funpay.com/users/12309596/" target="_blank">Купить на FunPay</a>
                 </div>
-
                 <div class="price-card popular">
                     <div class="pop-tag">Популярный</div>
                     <div>
@@ -538,30 +551,27 @@
                         <div class="old-price" id="old-3m"></div>
                         <div class="current-price" id="price-3m">400 ₽</div>
                     </div>
-                    <a class="btn btn-full" href="https://funpay.com/users/12309596/" target="_blank">Купить на FunPay</a>
+                    <a class="btn btn-full liquid-glass" href="https://funpay.com/users/12309596/" target="_blank">Купить на FunPay</a>
                 </div>
-
                 <div class="price-card">
                     <div>
                         <div class="plan-name">Навсегда</div>
                         <div class="old-price" id="old-life"></div>
                         <div class="current-price" id="price-life">600 ₽</div>
                     </div>
-                    <a class="btn btn-full" href="https://funpay.com/users/12309596/" target="_blank">Купить на FunPay</a>
+                    <a class="btn btn-full liquid-glass" href="https://funpay.com/users/12309596/" target="_blank">Купить на FunPay</a>
                 </div>
             </div>
         </div>
     </section>
 
-    <!-- ЛИЧНЫЙ КАБИНЕТ -->
+    <!-- ЛИЧНЫЙ КАБИНЕТ / АВТОРИЗАЦИЯ -->
     <section id="section-account" class="section">
-
         <div id="authBlock" class="card">
             <h2>Личный кабинет</h2>
-
             <div class="auth-tabs">
-                <button class="auth-tab active" id="authTabLogin" onclick="switchAuthTab('login')">Вход</button>
-                <button class="auth-tab" id="authTabRegister" onclick="switchAuthTab('register')">Регистрация</button>
+                <button class="auth-tab liquid-glass active" id="authTabLogin" onclick="switchAuthTab('login')">Вход</button>
+                <button class="auth-tab liquid-glass" id="authTabRegister" onclick="switchAuthTab('register')">Регистрация</button>
             </div>
 
             <div id="loginForm">
@@ -570,7 +580,7 @@
                     <input type="password" id="loginPass" placeholder="Ваш пароль">
                 </div>
                 <div class="input-row">
-                    <button class="btn btn-green" onclick="loginUser()">Войти</button>
+                    <button class="btn btn-green liquid-glass" onclick="loginUser()">Войти</button>
                 </div>
                 <div id="loginMsg" class="msg"></div>
             </div>
@@ -584,7 +594,7 @@
                     <input type="password" id="regPass2" placeholder="Повторите пароль">
                 </div>
                 <div class="input-row">
-                    <button class="btn btn-green" onclick="registerUser()">Создать аккаунт</button>
+                    <button class="btn btn-green liquid-glass" onclick="registerUser()">Создать аккаунт</button>
                 </div>
                 <div id="regMsg" class="msg"></div>
             </div>
@@ -593,13 +603,15 @@
         <div id="profileBlock" class="hidden">
             <div class="card">
                 <h2>Профиль</h2>
-                <p style="margin-top:0;">Вы вошли как: <b id="profileNick" style="color:#ffffff;"></b></p>
+                <p style="margin-top:0;">
+                    Вы вошли как: <b id="profileNick" style="color:#ffffff;"></b>
+                    <span id="profileAccountNum" style="color:var(--muted);margin-left:8px;"></span>
+                </p>
                 <div id="subscriptionBadge" class="sub-badge">Подписка не активна</div>
                 <div>
-                    <button class="btn btn-outline" onclick="logoutUser()">Выйти из аккаунта</button>
+                    <button class="btn btn-outline liquid-glass" onclick="logoutUser()">Выйти из аккаунта</button>
                 </div>
             </div>
-
             <div class="card">
                 <h2>Активация подписки</h2>
                 <p style="color:var(--muted);font-size:14px;margin-top:0;">
@@ -607,103 +619,205 @@
                 </p>
                 <div class="input-row">
                     <input type="text" id="subCodeInput" placeholder="Введите одноразовый код">
-                    <button class="btn btn-green" onclick="activateSubscription()">Активировать</button>
+                    <button class="btn btn-green liquid-glass" onclick="activateSubscription()">Активировать</button>
                 </div>
                 <div id="subMsg" class="msg"></div>
             </div>
         </div>
-
-        <div class="card" id="adminLoginCard">
-            <h2>Вход для администратора</h2>
-            <p style="color:var(--muted);font-size:14px;margin-top:0;">
-                Введите секретный код администратора, чтобы открыть полную панель управления.
-            </p>
-            <div class="input-row">
-                <input type="password" id="adminCodeInput" placeholder="Секретный код администратора">
-                <button class="btn btn-outline" onclick="loginAdmin()">Войти как админ</button>
-            </div>
-            <div id="adminMsg" class="msg"></div>
-        </div>
     </section>
 
-    <!-- АДМИН-ПАНЕЛЬ -->
+    <!-- АДМИН-ПАНЕЛЬ (СКРЫТА) -->
     <section id="section-admin" class="section">
         <div class="card">
-            <h2 style="color:var(--green);">Админ-панель (полные права)</h2>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                <h2 style="color:var(--green);margin-bottom:10px;">Админ-панель (полные права)</h2>
+                <button class="btn btn-outline liquid-glass" style="padding:7px 12px;font-size:12px;" onclick="lockAdmin()">Выйти из админки</button>
+            </div>
             <p style="color:var(--muted);font-size:14px;margin-top:0;">
-                Управление одноразовыми кодами и подписками пользователей.
+                Список всех пользователей с номерами аккаунтов, выдача подписок и генерация одноразовых кодов.
             </p>
 
             <div class="divider"></div>
 
-            <h3>1. Создать одноразовый код подписки</h3>
+            <h3>1. Все пользователи (по номеру аккаунта)</h3>
+            <p style="font-size:13px;color:var(--muted);margin-top:4px;">
+                У каждого аккаунта есть свой порядковый номер. Нажмите «Выдать», чтобы выдать подписку этому пользователю.
+            </p>
+            <div id="adminUsersList" class="users-list">Загрузка...</div>
+
+            <div class="divider"></div>
+
+            <h3>2. Выдать подписку по номеру аккаунта или нику</h3>
+            <div class="input-row">
+                <input type="text" id="grantUserInput" placeholder="Номер аккаунта (например 1) или никнейм">
+                <select id="grantPlanSelect">
+                    <option value="1m">1 месяц (30 дней)</option>
+                    <option value="3m">3 месяца (90 дней)</option>
+                    <option value="life">Навсегда</option>
+                </select>
+                <button class="btn btn-green liquid-glass" onclick="adminGrantByInput()">Выдать подписку</button>
+            </div>
+            <div id="grantMsg" class="msg"></div>
+
+            <div class="divider"></div>
+
+            <h3>3. Создать одноразовый код подписки</h3>
             <div class="input-row">
                 <select id="genPlan">
                     <option value="1m">1 месяц (30 дней)</option>
                     <option value="3m">3 месяца (90 дней)</option>
                     <option value="life">Навсегда</option>
                 </select>
-                <button class="btn" onclick="adminGenerateCode()">Создать код</button>
+                <button class="btn liquid-glass" onclick="adminGenerateCode()">Создать код</button>
             </div>
-
-            <p style="font-size:13px;color:var(--muted);margin-top:14px;">
-                Сгенерированные коды (в этом браузере):
-            </p>
-            <div id="adminCodesList" class="code-list">Пока нет кодов</div>
+            <p style="font-size:13px;color:var(--muted);margin-top:14px;">Сгенерированные и использованные коды:</p>
+            <div id="adminCodesList" class="code-list">Загрузка...</div>
 
             <div class="divider"></div>
 
-            <h3>2. Выдать подписку пользователю вручную</h3>
-            <div class="input-row">
-                <input type="text" id="grantNickInput" placeholder="Никнейм пользователя">
-                <select id="grantPlanSelect">
-                    <option value="1m">1 месяц</option>
-                    <option value="3m">3 месяца</option>
-                    <option value="life">Навсегда</option>
-                </select>
-                <button class="btn btn-green" onclick="adminGrantToUser()">Выдать</button>
-            </div>
-            <div id="grantMsg" class="msg"></div>
-
-            <div class="divider"></div>
-
-            <h3>3. Сброс использованных кодов (для теста)</h3>
-            <button class="btn btn-outline" onclick="adminResetUsedCodes()">Сбросить все использованные коды</button>
+            <h3>4. Сброс использованных кодов (для теста)</h3>
+            <button class="btn btn-outline liquid-glass" onclick="adminResetUsedCodes()">Сбросить все использованные коды</button>
         </div>
     </section>
 
     <footer>
         KVANT VISUALS © 2027 · Оплата проходит на FunPay
+        <div class="db-status" id="dbStatus">Режим: инициализация...</div>
     </footer>
 </div>
 
+<!-- СКРЫТОЕ МОДАЛЬНОЕ ОКНО ДЛЯ ВВОДА КОДА АДМИНА -->
+<div class="admin-modal-overlay" id="adminModal">
+    <div class="admin-modal">
+        <button class="admin-modal-close" onclick="closeAdminModal()">×</button>
+        <h2>Секретный вход</h2>
+        <p>Введите код администратора для доступа к панели управления.</p>
+        <div class="input-row">
+            <input type="password" id="modalAdminCodeInput" placeholder="Код администратора" autocomplete="off">
+        </div>
+        <div class="input-row">
+            <button class="btn btn-green liquid-glass btn-full" onclick="submitAdminModal()">Войти</button>
+        </div>
+        <div id="modalAdminMsg" class="msg"></div>
+    </div>
+</div>
+
 <script>
-    function decodeXor(arr, key = 7) {
-        return arr.map(c => String.fromCharCode(c ^ key)).join("");
+    /* =========================================================
+       1. БЕЗОПАСНОЕ ХРАНИЛИЩЕ
+    ========================================================= */
+    var safeStore = {
+        mem: {},
+        get: function(key, fallback) {
+            try {
+                var v = localStorage.getItem(key);
+                return v !== null ? v : fallback;
+            } catch (e) {
+                return this.mem[key] !== undefined ? this.mem[key] : fallback;
+            }
+        },
+        set: function(key, value) {
+            try {
+                localStorage.setItem(key, value);
+            } catch (e) {
+                this.mem[key] = value;
+            }
+        },
+        remove: function(key) {
+            try {
+                localStorage.removeItem(key);
+            } catch (e) {
+                delete this.mem[key];
+            }
+        }
+    };
+
+    function safeParse(json, fallback) {
+        try { return JSON.parse(json); } catch (e) { return fallback; }
     }
 
-    // Встроенные одноразовые коды:
+    var localState = {
+        users: safeParse(safeStore.get("kv3_users", "{}"), {}),
+        sessionNick: safeStore.get("kv3_session", null),
+        isAdmin: safeStore.get("kv3_admin", "0") === "1",
+        discount: Number(safeStore.get("kv3_discount", "0")) || 0,
+        usedCodes: safeParse(safeStore.get("kv3_used_codes", "{}"), {}),
+        generatedCodes: safeParse(safeStore.get("kv3_generated_codes", "{}"), {}),
+        nextAccountNumber: Number(safeStore.get("kv3_next_account", "1")) || 1
+    };
+
+    var currentUser = null;
+
+    function saveLocal() {
+        safeStore.set("kv3_users", JSON.stringify(localState.users));
+        if (localState.sessionNick) safeStore.set("kv3_session", localState.sessionNick);
+        else safeStore.remove("kv3_session");
+        safeStore.set("kv3_admin", localState.isAdmin ? "1" : "0");
+        safeStore.set("kv3_discount", String(localState.discount));
+        safeStore.set("kv3_used_codes", JSON.stringify(localState.usedCodes));
+        safeStore.set("kv3_generated_codes", JSON.stringify(localState.generatedCodes));
+        safeStore.set("kv3_next_account", String(localState.nextAccountNumber));
+    }
+
+    /* =========================================================
+       2. FIREBASE (НЕОБЯЗАТЕЛЬНО, ДЛЯ ОБЛАКА)
+    ========================================================= */
+    var firebaseConfig = {
+        apiKey: "ВАШ_API_KEY",
+        authDomain: "ВАШ_PROJECT.firebaseapp.com",
+        databaseURL: "https://ВАШ_PROJECT-default-rtdb.firebaseio.com",
+        projectId: "ВАШ_PROJECT",
+        storageBucket: "ВАШ_PROJECT.appspot.com",
+        messagingSenderId: "ВАШ_SENDER_ID",
+        appId: "ВАШ_APP_ID"
+    };
+
+    var db = null;
+    var cloudReady = false;
+
+    try {
+        var configured = firebaseConfig.databaseURL &&
+            firebaseConfig.databaseURL.indexOf("ВАШ_") === -1 &&
+            typeof firebase !== "undefined";
+        if (configured) {
+            if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+            db = firebase.database();
+            cloudReady = true;
+        }
+    } catch (e) {
+        console.warn("Firebase не подключён, работаем локально:", e);
+    }
+
+    /* =========================================================
+       3. ХЭШИ И ЗАШИФРОВАННЫЕ КОДЫ
+    ========================================================= */
+    function decodeXor(arr, key) {
+        key = key || 7;
+        return arr.map(function(c) { return String.fromCharCode(c ^ key); }).join("");
+    }
+
+    // Одноразовые коды:
     // KVANT-NY-1M-2027
     // KVANT-NY-3M-2027
     // KVANT-NY-LIFE-2027
-    const BUILTIN_RAW = [
+    var BUILTIN_RAW = [
         { arr: [76,81,70,73,83,42,73,94,42,54,74,42,53,55,53,48], plan: "1m", days: 30, label: "1 месяц" },
         { arr: [76,81,70,73,83,42,73,94,42,52,74,42,53,55,53,48], plan: "3m", days: 90, label: "3 месяца" },
         { arr: [76,81,70,73,83,42,73,94,42,75,78,65,66,42,53,55,53,48], plan: "life", days: 99999, label: "Навсегда" }
     ];
 
     // Код администратора: KVANT#ADMIN-2027!X9zQ
-    const ADMIN_CODE_RAW = decodeXor([
+    var ADMIN_CODE_RAW = decodeXor([
         76,81,70,73,83,36,70,67,74,78,73,42,53,55,53,48,38,95,62,125,86
     ]);
 
-    const BASE_PRICES = { "1m": 200, "3m": 400, "life": 600 };
+    var BASE_PRICES = { "1m": 200, "3m": 400, "life": 600 };
 
     function hashCode(str) {
         str = String(str).trim().toUpperCase();
-        let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
-        for (let i = 0; i < str.length; i++) {
-            const ch = str.charCodeAt(i);
+        var h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+        for (var i = 0; i < str.length; i++) {
+            var ch = str.charCodeAt(i);
             h1 = Math.imul(h1 ^ ch, 2654435761);
             h2 = Math.imul(h2 ^ ch, 1597334677);
         }
@@ -716,37 +830,40 @@
         return hashCode("SALT_KVANT_2027::" + pass);
     }
 
-    let state = {
-        users: JSON.parse(localStorage.getItem("kv3_users") || "{}"),
-        sessionNick: localStorage.getItem("kv3_session") || null,
-        isAdmin: localStorage.getItem("kv3_admin") === "1",
-        promos: { "KVANT2027": 10 },
-        discount: Number(localStorage.getItem("kv3_discount") || "0"),
-        usedCodes: JSON.parse(localStorage.getItem("kv3_used_codes") || "{}"),
-        generatedCodes: JSON.parse(localStorage.getItem("kv3_generated_codes") || "{}")
-    };
-
-    const BUILTIN_HASHES = {};
-    BUILTIN_RAW.forEach(item => {
-        const raw = decodeXor(item.arr);
-        BUILTIN_HASHES[hashCode(raw)] = { plan: item.plan, days: item.days, label: item.label, raw };
+    var BUILTIN_HASHES = {};
+    BUILTIN_RAW.forEach(function(item) {
+        var raw = decodeXor(item.arr);
+        BUILTIN_HASHES[hashCode(raw)] = { plan: item.plan, days: item.days, label: item.label, raw: raw };
     });
 
-    function saveState() {
-        localStorage.setItem("kv3_users", JSON.stringify(state.users));
-        if (state.sessionNick) localStorage.setItem("kv3_session", state.sessionNick);
-        else localStorage.removeItem("kv3_session");
-        localStorage.setItem("kv3_admin", state.isAdmin ? "1" : "0");
-        localStorage.setItem("kv3_discount", String(state.discount));
-        localStorage.setItem("kv3_used_codes", JSON.stringify(state.usedCodes));
-        localStorage.setItem("kv3_generated_codes", JSON.stringify(state.generatedCodes));
+    /* =========================================================
+       4. УМНАЯ ПРОВЕРКА КОДА АДМИНА
+    ========================================================= */
+    function normalizeAdminInput(str) {
+        var ruToEn = {
+            "й":"q","ц":"w","у":"e","к":"r","е":"t","н":"y","г":"u","ш":"i","щ":"o","з":"p","х":"[","ъ":"]",
+            "ф":"a","ы":"s","в":"d","а":"f","п":"g","р":"h","о":"j","л":"k","д":"l","ж":";","э":"'",
+            "я":"z","ч":"x","с":"c","м":"v","и":"b","т":"n","ь":"m","б":",","ю":".","№":"#"
+        };
+        return String(str || "")
+            .trim()
+            .replace(/\s+/g, "")
+            .toLowerCase()
+            .split("")
+            .map(function(ch) { return ruToEn[ch] || ch; })
+            .join("")
+            .toUpperCase();
     }
 
+    /* =========================================================
+       5. СНЕГ И НАВИГАЦИЯ
+    ========================================================= */
     function initSnow() {
-        const container = document.getElementById("snow");
-        const symbols = ["❄", "❅", "❆", "•"];
-        for (let i = 0; i < 70; i++) {
-            const flake = document.createElement("div");
+        var container = document.getElementById("snow");
+        if (!container) return;
+        var symbols = ["❄", "❅", "❆", "•"];
+        for (var i = 0; i < 70; i++) {
+            var flake = document.createElement("div");
             flake.className = "snowflake";
             flake.textContent = symbols[Math.floor(Math.random() * symbols.length)];
             flake.style.left = Math.random() * 100 + "vw";
@@ -758,24 +875,42 @@
         }
     }
 
-    function showSection(name) {
-        document.querySelectorAll(".section").forEach(s => s.classList.remove("active"));
-        document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
+    function updateDbStatus() {
+        var el = document.getElementById("dbStatus");
+        if (!el) return;
+        el.textContent = cloudReady
+            ? "☁ Облако подключено — аккаунты сохраняются на всех устройствах"
+            : "⚠ Локальный режим (сохраняется в этом браузере). Для облака вставьте Firebase-конфиг в код.";
+    }
 
-        const target = document.getElementById("section-" + name);
-        const tab = document.getElementById("tab-" + name);
+    function showSection(name) {
+        if (name === "admin" && !localState.isAdmin) {
+            openAdminModal();
+            return;
+        }
+        document.querySelectorAll(".section").forEach(function(s) { s.classList.remove("active"); });
+        document.querySelectorAll(".nav-btn").forEach(function(b) { b.classList.remove("active"); });
+        var target = document.getElementById("section-" + name);
+        var tab = document.getElementById("tab-" + name);
         if (target) target.classList.add("active");
         if (tab) tab.classList.add("active");
-
+        if (name === "admin") {
+            renderAdminUsers();
+            renderAdminCodes();
+        }
         window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
-    function switchAuthTab(tab) {
-        const loginForm = document.getElementById("loginForm");
-        const regForm = document.getElementById("registerForm");
-        const tabLogin = document.getElementById("authTabLogin");
-        const tabReg = document.getElementById("authTabRegister");
+    function openAuth(tab) {
+        showSection("account");
+        switchAuthTab(tab);
+    }
 
+    function switchAuthTab(tab) {
+        var loginForm = document.getElementById("loginForm");
+        var regForm = document.getElementById("registerForm");
+        var tabLogin = document.getElementById("authTabLogin");
+        var tabReg = document.getElementById("authTabRegister");
         if (tab === "login") {
             loginForm.classList.remove("hidden");
             regForm.classList.add("hidden");
@@ -789,13 +924,42 @@
         }
     }
 
-    function registerUser() {
-        const nick = document.getElementById("regNick").value.trim();
-        const pass = document.getElementById("regPass").value;
-        const pass2 = document.getElementById("regPass2").value;
-        const msg = document.getElementById("regMsg");
+    /* =========================================================
+       6. ПОЛЬЗОВАТЕЛИ
+    ========================================================= */
+    async function getNextAccountNumber() {
+        if (cloudReady && db) {
+            try {
+                var snap = await db.ref("users").once("value");
+                var val = snap.val() || {};
+                var maxNum = 0;
+                Object.keys(val).forEach(function(k) {
+                    var n = Number(val[k].accountNumber) || 0;
+                    if (n > maxNum) maxNum = n;
+                });
+                return maxNum + 1;
+            } catch (e) {
+                return 1;
+            }
+        } else {
+            var maxLocal = 0;
+            Object.keys(localState.users).forEach(function(k) {
+                var n = Number(localState.users[k].accountNumber) || 0;
+                if (n > maxLocal) maxLocal = n;
+            });
+            if (localState.nextAccountNumber > maxLocal) return localState.nextAccountNumber;
+            return maxLocal + 1;
+        }
+    }
+
+    async function registerUser() {
+        var msg = document.getElementById("regMsg");
         msg.className = "msg";
         msg.textContent = "";
+
+        var nick = document.getElementById("regNick").value.trim();
+        var pass = document.getElementById("regPass").value;
+        var pass2 = document.getElementById("regPass2").value;
 
         if (nick.length < 2) {
             msg.classList.add("msg-err");
@@ -813,39 +977,68 @@
             return;
         }
 
-        const key = nick.toLowerCase();
-        if (state.users[key]) {
+        var key = nick.toLowerCase();
+
+        try {
+            if (cloudReady && db) {
+                var snap = await db.ref("users/" + key).once("value");
+                if (snap.exists()) {
+                    msg.classList.add("msg-err");
+                    msg.textContent = "Такой никнейм уже занят.";
+                    return;
+                }
+            } else {
+                if (localState.users[key]) {
+                    msg.classList.add("msg-err");
+                    msg.textContent = "Такой никнейм уже занят.";
+                    return;
+                }
+            }
+
+            var accNum = await getNextAccountNumber();
+            var userObj = {
+                nick: nick,
+                passHash: hashPassword(pass),
+                accountNumber: accNum,
+                createdAt: Date.now(),
+                subscription: null
+            };
+
+            if (cloudReady && db) {
+                await db.ref("users/" + key).set(userObj);
+                await db.ref("meta/nextAccountNumber").set(accNum + 1);
+            } else {
+                localState.users[key] = userObj;
+                localState.nextAccountNumber = accNum + 1;
+                saveLocal();
+            }
+
+            currentUser = userObj;
+            localState.sessionNick = key;
+            saveLocal();
+
+            document.getElementById("regNick").value = "";
+            document.getElementById("regPass").value = "";
+            document.getElementById("regPass2").value = "";
+            msg.classList.add("msg-ok");
+            msg.textContent = "Аккаунт создан! Ваш номер аккаунта: № " + accNum;
+
+            renderAuth();
+            renderAccount();
+            renderTopUser();
+        } catch (e) {
             msg.classList.add("msg-err");
-            msg.textContent = "Такой никнейм уже занят.";
-            return;
+            msg.textContent = "Ошибка сохранения: " + e.message;
         }
-
-        state.users[key] = {
-            nick: nick,
-            passHash: hashPassword(pass),
-            createdAt: Date.now(),
-            subscription: null
-        };
-        state.sessionNick = key;
-        saveState();
-
-        document.getElementById("regNick").value = "";
-        document.getElementById("regPass").value = "";
-        document.getElementById("regPass2").value = "";
-        msg.classList.add("msg-ok");
-        msg.textContent = "Аккаунт создан! Вы вошли.";
-
-        renderAuth();
-        renderAccount();
-        renderTopUser();
     }
 
-    function loginUser() {
-        const nick = document.getElementById("loginNick").value.trim();
-        const pass = document.getElementById("loginPass").value;
-        const msg = document.getElementById("loginMsg");
+    async function loginUser() {
+        var msg = document.getElementById("loginMsg");
         msg.className = "msg";
         msg.textContent = "";
+
+        var nick = document.getElementById("loginNick").value.trim();
+        var pass = document.getElementById("loginPass").value;
 
         if (!nick || !pass) {
             msg.classList.add("msg-err");
@@ -853,52 +1046,85 @@
             return;
         }
 
-        const key = nick.toLowerCase();
-        const user = state.users[key];
-        if (!user) {
+        var key = nick.toLowerCase();
+
+        try {
+            var user = null;
+            if (cloudReady && db) {
+                var snap = await db.ref("users/" + key).once("value");
+                user = snap.val();
+            } else {
+                user = localState.users[key] || null;
+            }
+
+            if (!user) {
+                msg.classList.add("msg-err");
+                msg.textContent = "Аккаунт с таким никнеймом не найден.";
+                return;
+            }
+            if (user.passHash !== hashPassword(pass)) {
+                msg.classList.add("msg-err");
+                msg.textContent = "Неверный пароль.";
+                return;
+            }
+
+            currentUser = user;
+            localState.sessionNick = key;
+            saveLocal();
+
+            document.getElementById("loginNick").value = "";
+            document.getElementById("loginPass").value = "";
+            msg.classList.add("msg-ok");
+            msg.textContent = "Вы успешно вошли.";
+
+            renderAuth();
+            renderAccount();
+            renderTopUser();
+        } catch (e) {
             msg.classList.add("msg-err");
-            msg.textContent = "Аккаунт с таким никнеймом не найден.";
-            return;
+            msg.textContent = "Ошибка входа: " + e.message;
         }
-
-        if (user.passHash !== hashPassword(pass)) {
-            msg.classList.add("msg-err");
-            msg.textContent = "Неверный пароль.";
-            return;
-        }
-
-        state.sessionNick = key;
-        saveState();
-
-        document.getElementById("loginNick").value = "";
-        document.getElementById("loginPass").value = "";
-        msg.classList.add("msg-ok");
-        msg.textContent = "Вы успешно вошли.";
-
-        renderAuth();
-        renderAccount();
-        renderTopUser();
     }
 
     function logoutUser() {
-        state.sessionNick = null;
-        saveState();
+        currentUser = null;
+        localState.sessionNick = null;
+        saveLocal();
+        renderAuth();
+        renderAccount();
+        renderTopUser();
+        showSection("home");
+    }
+
+    async function restoreSession() {
+        var nick = localState.sessionNick;
+        if (!nick) return;
+        try {
+            if (cloudReady && db) {
+                var snap = await db.ref("users/" + nick).once("value");
+                if (snap.exists()) {
+                    currentUser = snap.val();
+                } else {
+                    currentUser = null;
+                    localState.sessionNick = null;
+                    saveLocal();
+                }
+            } else {
+                currentUser = localState.users[nick] || null;
+            }
+        } catch (e) {
+            currentUser = localState.users[nick] || null;
+        }
         renderAuth();
         renderAccount();
         renderTopUser();
     }
 
-    function getCurrentUser() {
-        if (!state.sessionNick) return null;
-        return state.users[state.sessionNick] || null;
-    }
-
     function renderAuth() {
-        const user = getCurrentUser();
-        const authBlock = document.getElementById("authBlock");
-        const profileBlock = document.getElementById("profileBlock");
-
-        if (user) {
+        var authBlock = document.getElementById("authBlock");
+        var profileBlock = document.getElementById("profileBlock");
+        if (!authBlock || !profileBlock) return;
+        if (currentUser) {
             authBlock.classList.add("hidden");
             profileBlock.classList.remove("hidden");
         } else {
@@ -908,36 +1134,46 @@
     }
 
     function renderTopUser() {
-        const user = getCurrentUser();
-        const badge = document.getElementById("miniUserBadge");
-        const topBtn = document.getElementById("topAuthBtn");
-        const adminTab = document.getElementById("tab-admin");
+        var badge = document.getElementById("miniUserBadge");
+        var loginBtn = document.getElementById("topLoginBtn");
+        var regBtn = document.getElementById("topRegBtn");
+        var adminTab = document.getElementById("tab-admin");
+        var accountTab = document.getElementById("tab-account");
 
-        if (user) {
-            badge.textContent = "🎄 " + user.nick;
+        if (currentUser) {
+            badge.textContent = "🎄 №" + (currentUser.accountNumber || "?") + " " + currentUser.nick;
             badge.classList.add("visible");
-            topBtn.textContent = "Кабинет";
+            if (loginBtn) loginBtn.classList.add("hidden");
+            if (regBtn) regBtn.classList.add("hidden");
+            if (accountTab) accountTab.classList.remove("hidden");
         } else {
             badge.classList.remove("visible");
-            topBtn.textContent = "Войти";
+            if (loginBtn) loginBtn.classList.remove("hidden");
+            if (regBtn) regBtn.classList.remove("hidden");
+            if (accountTab) accountTab.classList.add("hidden");
         }
 
-        if (state.isAdmin) {
-            adminTab.classList.add("visible");
+        if (localState.isAdmin) {
+            if (adminTab) adminTab.classList.add("visible");
         } else {
-            adminTab.classList.remove("visible");
+            if (adminTab) adminTab.classList.remove("visible");
         }
     }
 
+    /* =========================================================
+       7. ПОДПИСКА
+    ========================================================= */
     function renderAccount() {
-        const user = getCurrentUser();
-        if (!user) return;
+        if (!currentUser) return;
+        var nickEl = document.getElementById("profileNick");
+        var numEl = document.getElementById("profileAccountNum");
+        if (nickEl) nickEl.textContent = currentUser.nick;
+        if (numEl) numEl.textContent = "(Аккаунт № " + (currentUser.accountNumber || "?") + ")";
 
-        document.getElementById("profileNick").textContent = user.nick;
+        var badge = document.getElementById("subscriptionBadge");
+        if (!badge) return;
 
-        const badge = document.getElementById("subscriptionBadge");
-        const sub = user.subscription;
-
+        var sub = currentUser.subscription;
         if (!sub) {
             badge.textContent = "Подписка не активна";
             badge.className = "sub-badge";
@@ -945,8 +1181,8 @@
             badge.textContent = "Подписка активна: НАВСЕГДА ⭐";
             badge.className = "sub-badge sub-active";
         } else if (Date.now() < sub.until) {
-            const date = new Date(sub.until).toLocaleDateString("ru-RU");
-            badge.textContent = `Подписка активна (${sub.label}) до ${date}`;
+            var date = new Date(sub.until).toLocaleDateString("ru-RU");
+            badge.textContent = "Подписка активна (" + sub.label + ") до " + date;
             badge.className = "sub-badge sub-active";
         } else {
             badge.textContent = "Срок подписки истёк";
@@ -954,76 +1190,105 @@
         }
     }
 
-    function activateSubscription() {
-        const msg = document.getElementById("subMsg");
+    async function activateSubscription() {
+        var msg = document.getElementById("subMsg");
         msg.className = "msg";
         msg.textContent = "";
 
-        const user = getCurrentUser();
-        if (!user) {
+        if (!currentUser) {
             msg.classList.add("msg-err");
             msg.textContent = "Сначала войдите в аккаунт.";
             return;
         }
 
-        const raw = document.getElementById("subCodeInput").value.trim();
+        var raw = document.getElementById("subCodeInput").value.trim();
         if (!raw) {
             msg.classList.add("msg-err");
             msg.textContent = "Введите код.";
             return;
         }
 
-        const h = hashCode(raw);
+        var h = hashCode(raw);
 
-        if (state.usedCodes[h]) {
-            msg.classList.add("msg-err");
-            msg.textContent = "Этот одноразовый код уже использован.";
-            return;
-        }
+        try {
+            var info = BUILTIN_HASHES[h] || null;
+            var usedBy = null;
 
-        const info = BUILTIN_HASHES[h] || state.generatedCodes[h];
-        if (!info) {
-            msg.classList.add("msg-err");
-            msg.textContent = "Неверный код. Случайные комбинации не принимаются.";
-            return;
-        }
-
-        state.usedCodes[h] = {
-            usedBy: user.nick,
-            usedAt: Date.now(),
-            label: info.label
-        };
-
-        if (info.plan === "life") {
-            user.subscription = { plan: "life", label: "Навсегда", until: "forever" };
-        } else {
-            const now = Date.now();
-            let baseTime = now;
-            if (user.subscription && user.subscription.until !== "forever" && user.subscription.until > now) {
-                baseTime = user.subscription.until;
+            if (cloudReady && db) {
+                var snap = await db.ref("codes/" + h).once("value");
+                var c = snap.val();
+                if (c) {
+                    if (!info) info = c;
+                    if (c.usedBy) usedBy = c.usedBy;
+                }
+            } else {
+                if (!info) info = localState.generatedCodes[h] || null;
+                if (localState.usedCodes[h]) usedBy = localState.usedCodes[h].usedBy;
             }
-            user.subscription = {
-                plan: info.plan,
-                label: info.label,
-                until: baseTime + info.days * 86400000
-            };
+
+            if (!info) {
+                msg.classList.add("msg-err");
+                msg.textContent = "Неверный код. Случайные комбинации не принимаются.";
+                return;
+            }
+            if (usedBy) {
+                msg.classList.add("msg-err");
+                msg.textContent = "Этот одноразовый код уже использован (" + usedBy + ").";
+                return;
+            }
+
+            var now = Date.now();
+            var newSub;
+            if (info.plan === "life") {
+                newSub = { plan: "life", label: "Навсегда", until: "forever" };
+            } else {
+                var baseTime = now;
+                if (currentUser.subscription && currentUser.subscription.until !== "forever" && currentUser.subscription.until > now) {
+                    baseTime = currentUser.subscription.until;
+                }
+                newSub = { plan: info.plan, label: info.label, until: baseTime + info.days * 86400000 };
+            }
+
+            if (cloudReady && db) {
+                await db.ref("codes/" + h).update({
+                    usedBy: currentUser.nick,
+                    usedByAccount: currentUser.accountNumber || null,
+                    usedAt: now,
+                    plan: info.plan,
+                    days: info.days,
+                    label: info.label,
+                    raw: info.raw || raw
+                });
+                await db.ref("users/" + localState.sessionNick + "/subscription").set(newSub);
+            } else {
+                localState.usedCodes[h] = { usedBy: currentUser.nick, usedAt: now, label: info.label };
+                localState.users[localState.sessionNick].subscription = newSub;
+                saveLocal();
+            }
+
+            currentUser.subscription = newSub;
+            document.getElementById("subCodeInput").value = "";
+            msg.classList.add("msg-ok");
+            msg.textContent = "Код активирован! Подписка: " + info.label;
+
+            renderAccount();
+            renderAdminCodes();
+            renderAdminUsers();
+        } catch (e) {
+            msg.classList.add("msg-err");
+            msg.textContent = "Ошибка активации: " + e.message;
         }
-
-        saveState();
-        document.getElementById("subCodeInput").value = "";
-        msg.classList.add("msg-ok");
-        msg.textContent = `Код активирован! Подписка: ${info.label}`;
-
-        renderAccount();
-        renderAdminCodes();
     }
 
+    /* =========================================================
+       8. ПРОМОКОД KVANT2027 И ЦЕНЫ
+    ========================================================= */
     function applyPromo() {
-        const msg = document.getElementById("promoMsg");
+        var msg = document.getElementById("promoMsg");
         msg.className = "msg";
         msg.textContent = "";
 
-        const code = document.getElementById("promoInput").value.trim().toUpperCase();
+        var code = document.getElementById("promoInput").value.trim().toUpperCase();
         if (!code) {
             msg.classList.add("msg-err");
             msg.textContent = "Введите промокод.";
@@ -1031,14 +1296,14 @@
         }
 
         if (code === "KVANT2027") {
-            state.discount = 10;
-            saveState();
+            localState.discount = 10;
+            saveLocal();
             renderPrices();
             msg.classList.add("msg-ok");
             msg.textContent = "Промокод KVANT2027 применён! Скидка 10%.";
         } else {
-            state.discount = 0;
-            saveState();
+            localState.discount = 0;
+            saveLocal();
             renderPrices();
             msg.classList.add("msg-err");
             msg.textContent = "Неверный промокод. Доступен только KVANT2027.";
@@ -1046,23 +1311,23 @@
     }
 
     function clearPromo() {
-        state.discount = 0;
-        saveState();
+        localState.discount = 0;
+        saveLocal();
         document.getElementById("promoInput").value = "";
         document.getElementById("promoMsg").textContent = "";
         renderPrices();
     }
 
     function renderPrices() {
-        const d = state.discount;
-        ["1m", "3m", "life"].forEach(plan => {
-            const base = BASE_PRICES[plan];
-            const suffix = plan === "life" ? "life" : plan;
-            const oldEl = document.getElementById("old-" + suffix);
-            const curEl = document.getElementById("price-" + suffix);
+        var d = localState.discount;
+        ["1m", "3m", "life"].forEach(function(plan) {
+            var base = BASE_PRICES[plan];
+            var oldEl = document.getElementById("old-" + plan);
+            var curEl = document.getElementById("price-" + plan);
+            if (!oldEl || !curEl) return;
 
             if (d > 0) {
-                const discounted = Math.round(base * (1 - d / 100));
+                var discounted = Math.round(base * (1 - d / 100));
                 oldEl.textContent = base + " ₽";
                 curEl.textContent = discounted + " ₽";
             } else {
@@ -1072,119 +1337,350 @@
         });
     }
 
-    function loginAdmin() {
-        const msg = document.getElementById("adminMsg");
-        const code = document.getElementById("adminCodeInput").value.trim();
+    /* =========================================================
+       9. СКРЫТАЯ АДМИН-ПАНЕЛЬ (CTRL + SHIFT + A)
+    ========================================================= */
+    function openAdminModal() {
+        if (localState.isAdmin) {
+            showSection("admin");
+            return;
+        }
+        var modal = document.getElementById("adminModal");
+        var input = document.getElementById("modalAdminCodeInput");
+        var msg = document.getElementById("modalAdminMsg");
+        if (msg) { msg.textContent = ""; msg.className = "msg"; }
+        if (input) { input.value = ""; }
+        modal.classList.add("active");
+        setTimeout(function() { if (input) input.focus(); }, 50);
+    }
 
-        if (code === ADMIN_CODE_RAW) {
-            state.isAdmin = true;
-            saveState();
-            msg.className = "msg msg-ok";
-            msg.textContent = "Доступ администратора разрешён.";
-            document.getElementById("adminCodeInput").value = "";
+    function closeAdminModal() {
+        var modal = document.getElementById("adminModal");
+        if (modal) modal.classList.remove("active");
+    }
+
+    function submitAdminModal() {
+        var input = document.getElementById("modalAdminCodeInput");
+        var msg = document.getElementById("modalAdminMsg");
+        var raw = input ? input.value : "";
+
+        if (normalizeAdminInput(raw) === normalizeAdminInput(ADMIN_CODE_RAW)) {
+            localState.isAdmin = true;
+            saveLocal();
+            closeAdminModal();
             renderTopUser();
+            renderAdminUsers();
             renderAdminCodes();
             showSection("admin");
         } else {
-            msg.className = "msg msg-err";
-            msg.textContent = "Неверный код администратора.";
+            if (msg) {
+                msg.className = "msg msg-err";
+                msg.textContent = "Неверный код администратора.";
+            }
+        }
+    }
+
+    function lockAdmin() {
+        localState.isAdmin = false;
+        saveLocal();
+        renderTopUser();
+        showSection("home");
+    }
+
+    window.addEventListener("keydown", function(e) {
+        var isA = (e.key === "A" || e.key === "a" || e.code === "KeyA" || e.key === "Ф" || e.key === "ф");
+        if (e.ctrlKey && e.shiftKey && isA) {
+            e.preventDefault();
+            openAdminModal();
+        }
+        if (e.key === "Escape") {
+            closeAdminModal();
+        }
+    });
+
+    async function getAllUsersArray() {
+        var arr = [];
+        if (cloudReady && db) {
+            try {
+                var snap = await db.ref("users").once("value");
+                var val = snap.val() || {};
+                Object.keys(val).forEach(function(key) {
+                    var u = val[key];
+                    u._key = key;
+                    arr.push(u);
+                });
+            } catch (e) {}
+        } else {
+            Object.keys(localState.users).forEach(function(key) {
+                var u = JSON.parse(JSON.stringify(localState.users[key]));
+                u._key = key;
+                arr.push(u);
+            });
+        }
+        arr.sort(function(a, b) {
+            return (Number(a.accountNumber) || 999999) - (Number(b.accountNumber) || 999999);
+        });
+        return arr;
+    }
+
+    function formatSubStatus(sub) {
+        if (!sub) return '<span class="user-sub-none">Нет подписки</span>';
+        if (sub.until === "forever") return '<span class="user-sub-active">Навсегда ⭐</span>';
+        if (Date.now() < sub.until) {
+            var date = new Date(sub.until).toLocaleDateString("ru-RU");
+            return '<span class="user-sub-active">' + (sub.label || "Активна") + ' до ' + date + '</span>';
+        }
+        return '<span class="user-sub-none">Истекла</span>';
+    }
+
+    async function renderAdminUsers() {
+        var list = document.getElementById("adminUsersList");
+        if (!list) return;
+
+        try {
+            var users = await getAllUsersArray();
+            if (!users.length) {
+                list.innerHTML = "Пока нет зарегистрированных пользователей";
+                return;
+            }
+
+            var html = "";
+            users.forEach(function(u) {
+                var num = u.accountNumber || "?";
+                html += '<div class="user-item">' +
+                    '<div>' +
+                        '<span class="user-num">№ ' + num + '</span>' +
+                        '<b>' + u.nick + '</b> — ' + formatSubStatus(u.subscription) +
+                    '</div>' +
+                    '<div style="display:flex;gap:6px;align-items:center;">' +
+                        '<select id="quick-plan-' + u._key + '" style="min-width:110px;padding:6px 8px;font-size:12px;">' +
+                            '<option value="1m">1 мес</option>' +
+                            '<option value="3m">3 мес</option>' +
+                            '<option value="life">Навсегда</option>' +
+                        '</select>' +
+                        '<button class="btn btn-green liquid-glass" style="padding:6px 10px;font-size:12px;" onclick="adminQuickGrant(\'' + u._key + '\')">Выдать</button>' +
+                    '</div>' +
+                '</div>';
+            });
+            list.innerHTML = html;
+        } catch (e) {
+            list.innerHTML = "Ошибка загрузки пользователей: " + e.message;
+        }
+    }
+
+    async function applySubscriptionToUserKey(userKey, plan) {
+        var subObj;
+        if (plan === "life") {
+            subObj = { plan: "life", label: "Навсегда", until: "forever" };
+        } else {
+            var days = plan === "1m" ? 30 : 90;
+            var label = plan === "1m" ? "1 месяц" : "3 месяца";
+            subObj = { plan: plan, label: label, until: Date.now() + days * 86400000 };
+        }
+
+        if (cloudReady && db) {
+            await db.ref("users/" + userKey + "/subscription").set(subObj);
+        } else {
+            if (!localState.users[userKey]) throw new Error("Пользователь не найден");
+            localState.users[userKey].subscription = subObj;
+            saveLocal();
+        }
+
+        if (currentUser && localState.sessionNick === userKey) {
+            currentUser.subscription = subObj;
+            renderAccount();
+        }
+    }
+
+    async function adminQuickGrant(userKey) {
+        if (!localState.isAdmin) return;
+        try {
+            var sel = document.getElementById("quick-plan-" + userKey);
+            var plan = sel ? sel.value : "1m";
+            await applySubscriptionToUserKey(userKey, plan);
+            await renderAdminUsers();
+            alert("Подписка успешно выдана!");
+        } catch (e) {
+            alert("Ошибка выдачи: " + e.message);
+        }
+    }
+
+    async function adminGrantByInput() {
+        if (!localState.isAdmin) return;
+        var msg = document.getElementById("grantMsg");
+        msg.className = "msg";
+        msg.textContent = "";
+
+        var raw = document.getElementById("grantUserInput").value.trim();
+        var plan = document.getElementById("grantPlanSelect").value;
+
+        if (!raw) {
+            msg.classList.add("msg-err");
+            msg.textContent = "Введите номер аккаунта (например 1) или никнейм.";
+            return;
+        }
+
+        var cleaned = raw.replace(/[#№\s]/g, "");
+        var targetKey = null;
+
+        try {
+            var users = await getAllUsersArray();
+            if (/^\d+$/.test(cleaned)) {
+                var num = Number(cleaned);
+                for (var i = 0; i < users.length; i++) {
+                    if (Number(users[i].accountNumber) === num) {
+                        targetKey = users[i]._key;
+                        break;
+                    }
+                }
+            }
+            if (!targetKey) {
+                var nickKey = raw.toLowerCase();
+                for (var j = 0; j < users.length; j++) {
+                    if (users[j]._key === nickKey || (users[j].nick && users[j].nick.toLowerCase() === nickKey)) {
+                        targetKey = users[j]._key;
+                        break;
+                    }
+                }
+            }
+
+            if (!targetKey) {
+                msg.classList.add("msg-err");
+                msg.textContent = "Пользователь с таким номером или ником не найден.";
+                return;
+            }
+
+            await applySubscriptionToUserKey(targetKey, plan);
+            document.getElementById("grantUserInput").value = "";
+            msg.classList.add("msg-ok");
+            msg.textContent = "Подписка выдана пользователю (" + raw + ").";
+            await renderAdminUsers();
+        } catch (e) {
+            msg.classList.add("msg-err");
+            msg.textContent = "Ошибка выдачи: " + e.message;
         }
     }
 
     function generateRandomCode(prefix) {
-        const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-        let p1 = "", p2 = "";
-        for (let i = 0; i < 4; i++) p1 += chars[Math.floor(Math.random() * chars.length)];
-        for (let i = 0; i < 4; i++) p2 += chars[Math.floor(Math.random() * chars.length)];
-        return `KV-NY-${prefix}-${p1}-${p2}`;
+        var chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        var p1 = "", p2 = "";
+        for (var i = 0; i < 4; i++) p1 += chars[Math.floor(Math.random() * chars.length)];
+        for (var i = 0; i < 4; i++) p2 += chars[Math.floor(Math.random() * chars.length)];
+        return "KV-NY-" + prefix + "-" + p1 + "-" + p2;
     }
 
-    function adminGenerateCode() {
-        if (!state.isAdmin) return;
-        const plan = document.getElementById("genPlan").value;
-        const prefix = plan === "1m" ? "1M" : plan === "3m" ? "3M" : "LIFE";
-        const label = plan === "1m" ? "1 месяц" : plan === "3m" ? "3 месяца" : "Навсегда";
-        const days = plan === "1m" ? 30 : plan === "3m" ? 90 : 99999;
+    async function adminGenerateCode() {
+        if (!localState.isAdmin) return;
+        var plan = document.getElementById("genPlan").value;
+        var prefix = plan === "1m" ? "1M" : plan === "3m" ? "3M" : "LIFE";
+        var label = plan === "1m" ? "1 месяц" : plan === "3m" ? "3 месяца" : "Навсегда";
+        var days = plan === "1m" ? 30 : plan === "3m" ? 90 : 99999;
 
-        const raw = generateRandomCode(prefix);
-        const h = hashCode(raw);
+        var raw = generateRandomCode(prefix);
+        var h = hashCode(raw);
+        var codeObj = { plan: plan, days: days, label: label, raw: raw };
 
-        state.generatedCodes[h] = { plan, days, label, raw };
-        saveState();
-        renderAdminCodes();
-
-        alert("Создан новый одноразовый код:\n\n" + raw + "\n\nОн действует один раз.");
-    }
-
-    function adminGrantToUser() {
-        if (!state.isAdmin) return;
-        const msg = document.getElementById("grantMsg");
-        msg.className = "msg";
-        const nickKey = document.getElementById("grantNickInput").value.trim().toLowerCase();
-        const plan = document.getElementById("grantPlanSelect").value;
-
-        const user = state.users[nickKey];
-        if (!user) {
-            msg.classList.add("msg-err");
-            msg.textContent = "Пользователь с таким ником не найден.";
-            return;
+        try {
+            if (cloudReady && db) {
+                await db.ref("codes/" + h).set(codeObj);
+            } else {
+                localState.generatedCodes[h] = codeObj;
+                saveLocal();
+            }
+            renderAdminCodes();
+            alert("Создан новый одноразовый код:\n\n" + raw + "\n\nОн действует один раз.");
+        } catch (e) {
+            alert("Ошибка создания кода: " + e.message);
         }
+    }
 
-        if (plan === "life") {
-            user.subscription = { plan: "life", label: "Навсегда", until: "forever" };
-        } else {
-            const days = plan === "1m" ? 30 : 90;
-            const label = plan === "1m" ? "1 месяц" : "3 месяца";
-            user.subscription = { plan, label, until: Date.now() + days * 86400000 };
+    async function adminResetUsedCodes() {
+        if (!localState.isAdmin) return;
+        try {
+            if (cloudReady && db) {
+                var snap = await db.ref("codes").once("value");
+                var val = snap.val() || {};
+                var updates = {};
+                Object.keys(val).forEach(function(h) {
+                    if (val[h].usedBy) {
+                        updates["codes/" + h + "/usedBy"] = null;
+                        updates["codes/" + h + "/usedByAccount"] = null;
+                        updates["codes/" + h + "/usedAt"] = null;
+                    }
+                });
+                if (Object.keys(updates).length) await db.ref().update(updates);
+            } else {
+                localState.usedCodes = {};
+                saveLocal();
+            }
+            renderAdminCodes();
+            alert("Использованные коды сброшены.");
+        } catch (e) {
+            alert("Ошибка сброса: " + e.message);
         }
-
-        saveState();
-        document.getElementById("grantNickInput").value = "";
-        msg.classList.add("msg-ok");
-        msg.textContent = `Подписка выдана пользователю ${user.nick}.`;
-        renderAccount();
     }
 
-    function adminResetUsedCodes() {
-        if (!state.isAdmin) return;
-        state.usedCodes = {};
-        saveState();
-        renderAdminCodes();
-        alert("Список использованных кодов сброшен.");
-    }
-
-    function renderAdminCodes() {
-        const list = document.getElementById("adminCodesList");
+    async function renderAdminCodes() {
+        var list = document.getElementById("adminCodesList");
         if (!list) return;
-
-        const entries = [];
-        Object.keys(state.generatedCodes).forEach(h => {
-            const info = state.generatedCodes[h];
-            const used = state.usedCodes[h];
-            entries.push(`
-                <div class="code-item">
-                    <span><b>${info.raw}</b> (${info.label})</span>
-                    <span style="color:${used ? '#f87171' : '#4ade80'}">
-                        ${used ? "Использован: " + used.usedBy : "Свободен"}
-                    </span>
-                </div>
-            `);
-        });
-
-        list.innerHTML = entries.length ? entries.join("") : "Пока нет сгенерированных кодов";
+        try {
+            var entries = [];
+            if (cloudReady && db) {
+                var snap = await db.ref("codes").once("value");
+                var val = snap.val() || {};
+                Object.keys(val).forEach(function(h) {
+                    var c = val[h];
+                    if (!c.raw) return;
+                    entries.push(
+                        '<div class="code-item">' +
+                            '<span><b>' + c.raw + '</b> (' + (c.label || "") + ')</span>' +
+                            '<span style="color:' + (c.usedBy ? '#f87171' : '#4ade80') + '">' +
+                                (c.usedBy ? "Использован: " + c.usedBy + (c.usedByAccount ? " (№" + c.usedByAccount + ")" : "") : "Свободен") +
+                            '</span>' +
+                        '</div>'
+                    );
+                });
+            } else {
+                Object.keys(localState.generatedCodes).forEach(function(h) {
+                    var info = localState.generatedCodes[h];
+                    var used = localState.usedCodes[h];
+                    entries.push(
+                        '<div class="code-item">' +
+                            '<span><b>' + info.raw + '</b> (' + info.label + ')</span>' +
+                            '<span style="color:' + (used ? '#f87171' : '#4ade80') + '">' +
+                                (used ? "Использован: " + used.usedBy : "Свободен") +
+                            '</span>' +
+                        '</div>'
+                    );
+                });
+            }
+            list.innerHTML = entries.length ? entries.join("") : "Пока нет сгенерированных кодов";
+        } catch (e) {
+            list.innerHTML = "Ошибка загрузки кодов: " + e.message;
+        }
     }
 
-    window.addEventListener("DOMContentLoaded", () => {
+    /* =========================================================
+       10. ЗАПУСК
+    ========================================================= */
+    window.addEventListener("DOMContentLoaded", async function() {
         initSnow();
-        renderAuth();
-        renderAccount();
-        renderTopUser();
+        updateDbStatus();
         renderPrices();
-        renderAdminCodes();
+        renderTopUser();
+        await restoreSession();
+        renderTopUser();
+        if (localState.isAdmin) {
+            renderAdminUsers();
+            renderAdminCodes();
+        }
 
-        if (state.discount > 0) {
-            document.getElementById("promoMsg").className = "msg msg-ok";
-            document.getElementById("promoMsg").textContent = "Активна скидка 10% по промокоду KVANT2027.";
+        if (localState.discount > 0) {
+            var msg = document.getElementById("promoMsg");
+            if (msg) {
+                msg.className = "msg msg-ok";
+                msg.textContent = "Активна скидка 10% по промокоду KVANT2027.";
+            }
         }
     });
 </script>

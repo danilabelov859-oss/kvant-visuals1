@@ -634,22 +634,25 @@
                 <button class="btn btn-outline liquid-glass" style="padding:7px 12px;font-size:12px;" onclick="lockAdmin()">Выйти из админки</button>
             </div>
             <p style="color:var(--muted);font-size:14px;margin-top:0;">
-                Список всех пользователей с номерами аккаунтов, выдача подписок и генерация одноразовых кодов.
+                Список всех пользователей, выдача подписок по номеру аккаунта и генерация одноразовых кодов.
             </p>
 
             <div class="divider"></div>
 
-            <h3>1. Все пользователи (по номеру аккаунта)</h3>
+            <h3>1. Все пользователи (номер аккаунта)</h3>
             <p style="font-size:13px;color:var(--muted);margin-top:4px;">
-                У каждого аккаунта есть свой порядковый номер. Нажмите «Выдать», чтобы выдать подписку этому пользователю.
+                Нажмите «Выдать», чтобы выдать подписку этому пользователю по его номеру.
             </p>
             <div id="adminUsersList" class="users-list">Загрузка...</div>
 
             <div class="divider"></div>
 
-            <h3>2. Выдать подписку по номеру аккаунта или нику</h3>
+            <h3>2. Выдать подписку по номеру аккаунта</h3>
+            <p style="font-size:13px;color:var(--muted);margin-top:4px;">
+                Просто введите номер аккаунта (например: <b>1</b>), без символов № или #.
+            </p>
             <div class="input-row">
-                <input type="text" id="grantUserInput" placeholder="Номер аккаунта (например 1) или никнейм">
+                <input type="text" id="grantUserInput" placeholder="Введите номер (например: 1)" inputmode="numeric">
                 <select id="grantPlanSelect">
                     <option value="1m">1 месяц (30 дней)</option>
                     <option value="3m">3 месяца (90 дней)</option>
@@ -748,6 +751,13 @@
 
     var currentUser = null;
 
+    function reloadLocalUsers() {
+        localState.users = safeParse(safeStore.get("kv3_users", "{}"), {});
+        localState.usedCodes = safeParse(safeStore.get("kv3_used_codes", "{}"), {});
+        localState.generatedCodes = safeParse(safeStore.get("kv3_generated_codes", "{}"), {});
+        localState.nextAccountNumber = Number(safeStore.get("kv3_next_account", "1")) || 1;
+    }
+
     function saveLocal() {
         safeStore.set("kv3_users", JSON.stringify(localState.users));
         if (localState.sessionNick) safeStore.set("kv3_session", localState.sessionNick);
@@ -760,7 +770,7 @@
     }
 
     /* =========================================================
-       2. FIREBASE (НЕОБЯЗАТЕЛЬНО, ДЛЯ ОБЛАКА)
+       2. FIREBASE (НЕОБЯЗАТЕЛЬНО)
     ========================================================= */
     var firebaseConfig = {
         apiKey: "ВАШ_API_KEY",
@@ -796,7 +806,7 @@
         return arr.map(function(c) { return String.fromCharCode(c ^ key); }).join("");
     }
 
-    // Одноразовые коды:
+    // Встроенные одноразовые коды:
     // KVANT-NY-1M-2027
     // KVANT-NY-3M-2027
     // KVANT-NY-LIFE-2027
@@ -856,7 +866,59 @@
     }
 
     /* =========================================================
-       5. СНЕГ И НАВИГАЦИЯ
+       5. МИГРАЦИЯ НОМЕРОВ АККАУНТОВ (ЧТОБЫ У ВСЕХ БЫЛИ 1, 2, 3...)
+    ========================================================= */
+    async function ensureAccountNumbers() {
+        if (cloudReady && db) {
+            try {
+                var snap = await db.ref("users").once("value");
+                var val = snap.val() || {};
+                var keys = Object.keys(val);
+                var maxNum = 0;
+                keys.forEach(function(k) {
+                    var n = Number(val[k].accountNumber) || 0;
+                    if (n > maxNum) maxNum = n;
+                });
+                var next = maxNum + 1;
+                var updates = {};
+                keys.forEach(function(k) {
+                    var n = Number(val[k].accountNumber) || 0;
+                    if (!n) {
+                        updates["users/" + k + "/accountNumber"] = next;
+                        next++;
+                    }
+                });
+                if (Object.keys(updates).length) {
+                    await db.ref().update(updates);
+                }
+            } catch (e) {
+                console.warn("Не удалось проверить номера в облаке:", e);
+            }
+        } else {
+            reloadLocalUsers();
+            var keys2 = Object.keys(localState.users);
+            var maxLocal = 0;
+            keys2.forEach(function(k) {
+                var n = Number(localState.users[k].accountNumber) || 0;
+                if (n > maxLocal) maxLocal = n;
+            });
+            var nextLocal = Math.max(maxLocal + 1, localState.nextAccountNumber || 1);
+            var changed = false;
+            keys2.forEach(function(k) {
+                var n = Number(localState.users[k].accountNumber) || 0;
+                if (!n) {
+                    localState.users[k].accountNumber = nextLocal;
+                    nextLocal++;
+                    changed = true;
+                }
+            });
+            localState.nextAccountNumber = nextLocal;
+            if (changed) saveLocal();
+        }
+    }
+
+    /* =========================================================
+       6. СНЕГ И НАВИГАЦИЯ
     ========================================================= */
     function initSnow() {
         var container = document.getElementById("snow");
@@ -925,7 +987,7 @@
     }
 
     /* =========================================================
-       6. ПОЛЬЗОВАТЕЛИ
+       7. ПОЛЬЗОВАТЕЛИ
     ========================================================= */
     async function getNextAccountNumber() {
         if (cloudReady && db) {
@@ -942,13 +1004,13 @@
                 return 1;
             }
         } else {
+            reloadLocalUsers();
             var maxLocal = 0;
             Object.keys(localState.users).forEach(function(k) {
                 var n = Number(localState.users[k].accountNumber) || 0;
                 if (n > maxLocal) maxLocal = n;
             });
-            if (localState.nextAccountNumber > maxLocal) return localState.nextAccountNumber;
-            return maxLocal + 1;
+            return Math.max(maxLocal + 1, localState.nextAccountNumber || 1);
         }
     }
 
@@ -988,6 +1050,7 @@
                     return;
                 }
             } else {
+                reloadLocalUsers();
                 if (localState.users[key]) {
                     msg.classList.add("msg-err");
                     msg.textContent = "Такой никнейм уже занят.";
@@ -1008,6 +1071,7 @@
                 await db.ref("users/" + key).set(userObj);
                 await db.ref("meta/nextAccountNumber").set(accNum + 1);
             } else {
+                reloadLocalUsers();
                 localState.users[key] = userObj;
                 localState.nextAccountNumber = accNum + 1;
                 saveLocal();
@@ -1021,7 +1085,7 @@
             document.getElementById("regPass").value = "";
             document.getElementById("regPass2").value = "";
             msg.classList.add("msg-ok");
-            msg.textContent = "Аккаунт создан! Ваш номер аккаунта: № " + accNum;
+            msg.textContent = "Аккаунт создан! Ваш номер: " + accNum;
 
             renderAuth();
             renderAccount();
@@ -1054,6 +1118,7 @@
                 var snap = await db.ref("users/" + key).once("value");
                 user = snap.val();
             } else {
+                reloadLocalUsers();
                 user = localState.users[key] || null;
             }
 
@@ -1110,9 +1175,11 @@
                     saveLocal();
                 }
             } else {
+                reloadLocalUsers();
                 currentUser = localState.users[nick] || null;
             }
         } catch (e) {
+            reloadLocalUsers();
             currentUser = localState.users[nick] || null;
         }
         renderAuth();
@@ -1141,7 +1208,7 @@
         var accountTab = document.getElementById("tab-account");
 
         if (currentUser) {
-            badge.textContent = "🎄 №" + (currentUser.accountNumber || "?") + " " + currentUser.nick;
+            badge.textContent = "🎄 Аккаунт " + (currentUser.accountNumber || "?") + " · " + currentUser.nick;
             badge.classList.add("visible");
             if (loginBtn) loginBtn.classList.add("hidden");
             if (regBtn) regBtn.classList.add("hidden");
@@ -1161,14 +1228,14 @@
     }
 
     /* =========================================================
-       7. ПОДПИСКА
+       8. ПОДПИСКА
     ========================================================= */
     function renderAccount() {
         if (!currentUser) return;
         var nickEl = document.getElementById("profileNick");
         var numEl = document.getElementById("profileAccountNum");
         if (nickEl) nickEl.textContent = currentUser.nick;
-        if (numEl) numEl.textContent = "(Аккаунт № " + (currentUser.accountNumber || "?") + ")";
+        if (numEl) numEl.textContent = "(Аккаунт " + (currentUser.accountNumber || "?") + ")";
 
         var badge = document.getElementById("subscriptionBadge");
         if (!badge) return;
@@ -1222,6 +1289,7 @@
                     if (c.usedBy) usedBy = c.usedBy;
                 }
             } else {
+                reloadLocalUsers();
                 if (!info) info = localState.generatedCodes[h] || null;
                 if (localState.usedCodes[h]) usedBy = localState.usedCodes[h].usedBy;
             }
@@ -1261,8 +1329,11 @@
                 });
                 await db.ref("users/" + localState.sessionNick + "/subscription").set(newSub);
             } else {
+                reloadLocalUsers();
                 localState.usedCodes[h] = { usedBy: currentUser.nick, usedAt: now, label: info.label };
-                localState.users[localState.sessionNick].subscription = newSub;
+                if (localState.users[localState.sessionNick]) {
+                    localState.users[localState.sessionNick].subscription = newSub;
+                }
                 saveLocal();
             }
 
@@ -1281,7 +1352,7 @@
     }
 
     /* =========================================================
-       8. ПРОМОКОД KVANT2027 И ЦЕНЫ
+       9. ПРОМОКОД KVANT2027 И ЦЕНЫ
     ========================================================= */
     function applyPromo() {
         var msg = document.getElementById("promoMsg");
@@ -1338,7 +1409,7 @@
     }
 
     /* =========================================================
-       9. СКРЫТАЯ АДМИН-ПАНЕЛЬ (CTRL + SHIFT + A)
+       10. СКРЫТАЯ АДМИН-ПАНЕЛЬ (CTRL + SHIFT + A)
     ========================================================= */
     function openAdminModal() {
         if (localState.isAdmin) {
@@ -1411,6 +1482,7 @@
                 });
             } catch (e) {}
         } else {
+            reloadLocalUsers();
             Object.keys(localState.users).forEach(function(key) {
                 var u = JSON.parse(JSON.stringify(localState.users[key]));
                 u._key = key;
@@ -1449,16 +1521,16 @@
                 var num = u.accountNumber || "?";
                 html += '<div class="user-item">' +
                     '<div>' +
-                        '<span class="user-num">№ ' + num + '</span>' +
+                        '<span class="user-num">Аккаунт ' + num + '</span>' +
                         '<b>' + u.nick + '</b> — ' + formatSubStatus(u.subscription) +
                     '</div>' +
                     '<div style="display:flex;gap:6px;align-items:center;">' +
-                        '<select id="quick-plan-' + u._key + '" style="min-width:110px;padding:6px 8px;font-size:12px;">' +
+                        '<select id="quick-plan-' + num + '" style="min-width:110px;padding:6px 8px;font-size:12px;">' +
                             '<option value="1m">1 мес</option>' +
                             '<option value="3m">3 мес</option>' +
                             '<option value="life">Навсегда</option>' +
                         '</select>' +
-                        '<button class="btn btn-green liquid-glass" style="padding:6px 10px;font-size:12px;" onclick="adminQuickGrant(\'' + u._key + '\')">Выдать</button>' +
+                        '<button class="btn btn-green liquid-glass" style="padding:6px 10px;font-size:12px;" onclick="adminQuickGrantByNumber(' + num + ')">Выдать</button>' +
                     '</div>' +
                 '</div>';
             });
@@ -1468,38 +1540,73 @@
         }
     }
 
-    async function applySubscriptionToUserKey(userKey, plan) {
-        var subObj;
-        if (plan === "life") {
-            subObj = { plan: "life", label: "Навсегда", until: "forever" };
-        } else {
-            var days = plan === "1m" ? 30 : 90;
-            var label = plan === "1m" ? "1 месяц" : "3 месяца";
-            subObj = { plan: plan, label: label, until: Date.now() + days * 86400000 };
-        }
+    async function applySubscriptionByNumber(num, plan) {
+        var targetKey = null;
+        var targetNick = "";
 
         if (cloudReady && db) {
-            await db.ref("users/" + userKey + "/subscription").set(subObj);
-        } else {
-            if (!localState.users[userKey]) throw new Error("Пользователь не найден");
-            localState.users[userKey].subscription = subObj;
-            saveLocal();
-        }
+            var snap = await db.ref("users").once("value");
+            var val = snap.val() || {};
+            var keys = Object.keys(val);
+            for (var i = 0; i < keys.length; i++) {
+                if (Number(val[keys[i]].accountNumber) === num) {
+                    targetKey = keys[i];
+                    targetNick = val[keys[i]].nick;
+                    break;
+                }
+            }
+            if (!targetKey) throw new Error("Аккаунт с номером " + num + " не найден");
 
-        if (currentUser && localState.sessionNick === userKey) {
-            currentUser.subscription = subObj;
-            renderAccount();
+            var subObj = buildSubObject(plan);
+            await db.ref("users/" + targetKey + "/subscription").set(subObj);
+
+            if (currentUser && localState.sessionNick === targetKey) {
+                currentUser.subscription = subObj;
+                renderAccount();
+            }
+            return targetNick;
+        } else {
+            reloadLocalUsers();
+            var keys2 = Object.keys(localState.users);
+            for (var j = 0; j < keys2.length; j++) {
+                if (Number(localState.users[keys2[j]].accountNumber) === num) {
+                    targetKey = keys2[j];
+                    targetNick = localState.users[keys2[j]].nick;
+                    break;
+                }
+            }
+            if (!targetKey) throw new Error("Аккаунт с номером " + num + " не найден");
+
+            var subObj2 = buildSubObject(plan);
+            localState.users[targetKey].subscription = subObj2;
+            saveLocal();
+
+            if (currentUser && localState.sessionNick === targetKey) {
+                currentUser.subscription = subObj2;
+                renderAccount();
+            }
+            return targetNick;
         }
     }
 
-    async function adminQuickGrant(userKey) {
+    function buildSubObject(plan) {
+        if (plan === "life") {
+            return { plan: "life", label: "Навсегда", until: "forever" };
+        } else {
+            var days = plan === "1m" ? 30 : 90;
+            var label = plan === "1m" ? "1 месяц" : "3 месяца";
+            return { plan: plan, label: label, until: Date.now() + days * 86400000 };
+        }
+    }
+
+    async function adminQuickGrantByNumber(num) {
         if (!localState.isAdmin) return;
         try {
-            var sel = document.getElementById("quick-plan-" + userKey);
+            var sel = document.getElementById("quick-plan-" + num);
             var plan = sel ? sel.value : "1m";
-            await applySubscriptionToUserKey(userKey, plan);
+            var nick = await applySubscriptionByNumber(num, plan);
             await renderAdminUsers();
-            alert("Подписка успешно выдана!");
+            alert("Подписка выдана аккаунту " + num + " (" + nick + ")!");
         } catch (e) {
             alert("Ошибка выдачи: " + e.message);
         }
@@ -1516,48 +1623,28 @@
 
         if (!raw) {
             msg.classList.add("msg-err");
-            msg.textContent = "Введите номер аккаунта (например 1) или никнейм.";
+            msg.textContent = "Введите номер аккаунта (например: 1).";
             return;
         }
 
-        var cleaned = raw.replace(/[#№\s]/g, "");
-        var targetKey = null;
+        // Берём только цифры из введённого — чтобы не нужно было писать №, # и т.п.
+        var digits = raw.replace(/\D+/g, "");
+        if (!digits) {
+            msg.classList.add("msg-err");
+            msg.textContent = "Номер аккаунта должен состоять из цифр.";
+            return;
+        }
+        var num = parseInt(digits, 10);
 
         try {
-            var users = await getAllUsersArray();
-            if (/^\d+$/.test(cleaned)) {
-                var num = Number(cleaned);
-                for (var i = 0; i < users.length; i++) {
-                    if (Number(users[i].accountNumber) === num) {
-                        targetKey = users[i]._key;
-                        break;
-                    }
-                }
-            }
-            if (!targetKey) {
-                var nickKey = raw.toLowerCase();
-                for (var j = 0; j < users.length; j++) {
-                    if (users[j]._key === nickKey || (users[j].nick && users[j].nick.toLowerCase() === nickKey)) {
-                        targetKey = users[j]._key;
-                        break;
-                    }
-                }
-            }
-
-            if (!targetKey) {
-                msg.classList.add("msg-err");
-                msg.textContent = "Пользователь с таким номером или ником не найден.";
-                return;
-            }
-
-            await applySubscriptionToUserKey(targetKey, plan);
+            var nick = await applySubscriptionByNumber(num, plan);
             document.getElementById("grantUserInput").value = "";
             msg.classList.add("msg-ok");
-            msg.textContent = "Подписка выдана пользователю (" + raw + ").";
+            msg.textContent = "Подписка выдана: аккаунт " + num + " (" + nick + ").";
             await renderAdminUsers();
         } catch (e) {
             msg.classList.add("msg-err");
-            msg.textContent = "Ошибка выдачи: " + e.message;
+            msg.textContent = e.message;
         }
     }
 
@@ -1584,6 +1671,7 @@
             if (cloudReady && db) {
                 await db.ref("codes/" + h).set(codeObj);
             } else {
+                reloadLocalUsers();
                 localState.generatedCodes[h] = codeObj;
                 saveLocal();
             }
@@ -1610,6 +1698,7 @@
                 });
                 if (Object.keys(updates).length) await db.ref().update(updates);
             } else {
+                reloadLocalUsers();
                 localState.usedCodes = {};
                 saveLocal();
             }
@@ -1635,12 +1724,13 @@
                         '<div class="code-item">' +
                             '<span><b>' + c.raw + '</b> (' + (c.label || "") + ')</span>' +
                             '<span style="color:' + (c.usedBy ? '#f87171' : '#4ade80') + '">' +
-                                (c.usedBy ? "Использован: " + c.usedBy + (c.usedByAccount ? " (№" + c.usedByAccount + ")" : "") : "Свободен") +
+                                (c.usedBy ? "Использован: " + c.usedBy : "Свободен") +
                             '</span>' +
                         '</div>'
                     );
                 });
             } else {
+                reloadLocalUsers();
                 Object.keys(localState.generatedCodes).forEach(function(h) {
                     var info = localState.generatedCodes[h];
                     var used = localState.usedCodes[h];
@@ -1661,11 +1751,12 @@
     }
 
     /* =========================================================
-       10. ЗАПУСК
+       11. ЗАПУСК
     ========================================================= */
     window.addEventListener("DOMContentLoaded", async function() {
         initSnow();
         updateDbStatus();
+        await ensureAccountNumbers();
         renderPrices();
         renderTopUser();
         await restoreSession();

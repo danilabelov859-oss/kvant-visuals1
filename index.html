@@ -618,11 +618,10 @@
             <div class="card" id="launcherDownloadCard" style="display:none;">
                 <h2>Скачать лаунчер</h2>
                 <p style="color:var(--muted);font-size:14px;margin-top:0;">
-                    Лаунчер доступен при активной подписке. Он устанавливает визуалы в C:\KvantVisuals и обновляется автоматически.
+                    Лаунчер доступен только при активной подписке. Скачивание открывается в личном кабинете после входа.
                 </p>
                 <div class="input-row">
                     <a class="btn btn-green liquid-glass" id="launcherDownloadBtn" href="./KvantVisuals.exe" download="KvantVisuals.exe">Скачать лаунчер (.exe)</a>
-                    <a class="btn btn-outline liquid-glass" href="./Setup_KvantVisuals.exe" download="Setup_KvantVisuals.exe">Скачать установщик</a>
                 </div>
                 <p style="color:var(--muted);font-size:12px;margin-top:10px;">Версия: <span id="launcherVersion">—</span> · Windows 10/11 · Автообновление</p>
             </div>
@@ -834,6 +833,8 @@
     var ADMIN_CODE_RAW = decodeXor([
         76,81,70,73,83,36,70,67,74,78,73,42,53,55,53,48,38,95,62,125,86
     ]);
+    var ADMIN_CODE_HASH = "21c94f59f0c4c9f9ff1843514a4fca0cfa1dc36dd0e7ff67625064153f0348c7"; // sha256 of KVANT_ADMIN:: + normalized admin code
+
 
     var BASE_PRICES = { "1m": 200, "3m": 400, "life": 600 };
 
@@ -850,10 +851,10 @@
         return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16);
     }
 
-    async function sha256Hex(text) {
+    async async function sha256Hex(text) {
         var data = new TextEncoder().encode(String(text));
-        var hash = await crypto.subtle.digest('SHA-256', data);
-        return Array.from(new Uint8Array(hash)).map(function(b){ return b.toString(16).padStart(2,'0'); }).join('');
+        var hashBuf = await crypto.subtle.digest('SHA-256', data);
+        return Array.from(new Uint8Array(hashBuf)).map(function(b){ return b.toString(16).padStart(2,'0'); }).join('');
     }
 
     function legacyHashPassword(pass) {
@@ -1306,9 +1307,10 @@
         var dl = document.getElementById("launcherDownloadCard");
         if (dl) dl.style.display = active ? "block" : "none";
         var btn = document.getElementById("launcherDownloadBtn");
-        var btn2 = document.querySelector('a[download="Setup_KvantVisuals.exe"]');
-        if (btn) btn.href = active ? "./KvantVisuals.exe" : "#";
-        if (btn2) btn2.href = active ? "./Setup_KvantVisuals.exe" : "#";
+        if (btn) {
+            btn.href = active ? "./KvantVisuals.exe" : "#";
+            btn.onclick = active ? null : function(e){ e.preventDefault(); alert('Скачивание доступно только при активной подписке.'); };
+        }
         var dv = document.getElementById("launcherVersion");
         if (dv && active) fetch('./version.json', {cache:'no-store'}).then(r=>r.json()).then(v=>{ dv.textContent = v.version || '1.0.0'; }).catch(()=>{});
     }
@@ -1499,7 +1501,12 @@
                 adminOk = (h === ADMIN_CODE_HASH);
             }
         } catch (e) {}
-        if (!adminOk) { try { adminOk = (hashCode("ADMIN::"+adminInput) === "0"); } catch(e){} }
+        if (!adminOk) {
+            try {
+                var rawAdmin = (typeof ADMIN_CODE_RAW !== "undefined") ? normalizeAdminInput(ADMIN_CODE_RAW) : "";
+                if (rawAdmin && adminInput === rawAdmin) adminOk = true;
+            } catch(e) {}
+        }
         if (adminOk) {
             localState.isAdmin = true;
             saveLocal();
@@ -1589,13 +1596,14 @@
                         '<span class="user-num">Аккаунт ' + num + '</span>' +
                         '<b>' + u.nick + '</b> — ' + formatSubStatus(u.subscription) +
                     '</div>' +
-                    '<div style="display:flex;gap:6px;align-items:center;">' +
+                    '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">' +
                         '<select id="quick-plan-' + num + '" style="min-width:110px;padding:6px 8px;font-size:12px;">' +
                             '<option value="1m">1 мес</option>' +
                             '<option value="3m">3 мес</option>' +
                             '<option value="life">Навсегда</option>' +
                         '</select>' +
                         '<button class="btn btn-green liquid-glass" style="padding:6px 10px;font-size:12px;" onclick="adminQuickGrantByNumber(' + num + ')">Выдать</button>' +
+                        '<button class="btn btn-red liquid-glass" style="padding:6px 10px;font-size:12px;" onclick="adminRevokeByNumber(' + num + ')">Забрать</button>' +
                     '</div>' +
                 '</div>';
             });
@@ -1674,6 +1682,47 @@
             alert("Подписка выдана аккаунту " + num + " (" + nick + ")!");
         } catch (e) {
             alert("Ошибка выдачи: " + e.message);
+        }
+    }
+
+    async function adminRevokeByNumber(num) {
+        if (!localState.isAdmin) return;
+        if (!confirm("Забрать подписку у аккаунта №" + num + "?")) return;
+        var targetKey = null;
+        var targetNick = "";
+        if (cloudReady && db) {
+            var snap = await db.ref("users").once("value");
+            var val = snap.val() || {};
+            var keys = Object.keys(val);
+            for (var i = 0; i < keys.length; i++) {
+                if (Number(val[keys[i]].accountNumber) === num) { targetKey = keys[i]; targetNick = val[keys[i]].nick; break; }
+            }
+        } else {
+            reloadLocalUsers();
+            var lkeys = Object.keys(localState.users);
+            for (var j = 0; j < lkeys.length; j++) {
+                if (Number(localState.users[lkeys[j]].accountNumber) === num) { targetKey = lkeys[j]; targetNick = localState.users[lkeys[j]].nick; break; }
+            }
+        }
+        if (!targetKey) { alert("Аккаунт №" + num + " не найден."); return; }
+        try {
+            if (cloudReady && db) {
+                await db.ref("users/" + targetKey + "/subscription").remove();
+            } else {
+                reloadLocalUsers();
+                if (localState.users[targetKey]) {
+                    localState.users[targetKey].subscription = null;
+                    saveLocal();
+                }
+            }
+            if (currentUser && Number(currentUser.accountNumber) === num) {
+                currentUser.subscription = null;
+                renderAccount();
+            }
+            await renderAdminUsers();
+            alert("Подписка у " + (targetNick || ("№"+num)) + " снята.");
+        } catch (e) {
+            alert("Ошибка: " + e.message);
         }
     }
 

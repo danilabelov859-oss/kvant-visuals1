@@ -2,8 +2,11 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>KVANT VISUALS — Minecraft Визуалы</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com; connect-src 'self' https://*.firebaseio.com https://*.googleapis.com wss://*.firebaseio.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'">
+    <meta name="referrer" content="no-referrer">
+    <meta http-equiv="X-Content-Type-Options" content="nosniff">
+    <title>KVANT VISUALS — Minecraft визуалы</title>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
     <style>
@@ -612,6 +615,17 @@
                     <button class="btn btn-outline liquid-glass" onclick="logoutUser()">Выйти из аккаунта</button>
                 </div>
             </div>
+            <div class="card" id="launcherDownloadCard" style="display:none;">
+                <h2>Скачать лаунчер</h2>
+                <p style="color:var(--muted);font-size:14px;margin-top:0;">
+                    Лаунчер доступен при активной подписке. Он устанавливает визуалы в C:\KvantVisuals и обновляется автоматически.
+                </p>
+                <div class="input-row">
+                    <a class="btn btn-green liquid-glass" id="launcherDownloadBtn" href="./KvantVisuals.exe" download="KvantVisuals.exe">Скачать лаунчер (.exe)</a>
+                    <a class="btn btn-outline liquid-glass" href="./Setup_KvantVisuals.exe" download="Setup_KvantVisuals.exe">Скачать установщик</a>
+                </div>
+                <p style="color:var(--muted);font-size:12px;margin-top:10px;">Версия: <span id="launcherVersion">—</span> · Windows 10/11 · Автообновление</p>
+            </div>
             <div class="card">
                 <h2>Активация подписки</h2>
                 <p style="color:var(--muted);font-size:14px;margin-top:0;">
@@ -836,8 +850,23 @@
         return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16);
     }
 
-    function hashPassword(pass) {
+    async function sha256Hex(text) {
+        var data = new TextEncoder().encode(String(text));
+        var hash = await crypto.subtle.digest('SHA-256', data);
+        return Array.from(new Uint8Array(hash)).map(function(b){ return b.toString(16).padStart(2,'0'); }).join('');
+    }
+
+    function legacyHashPassword(pass) {
         return hashCode("SALT_KVANT_2027::" + pass);
+    }
+
+    async function hashPassword(pass) {
+        try {
+            if (window.crypto && crypto.subtle) {
+                return "sha256$" + await sha256Hex("KVANT_SALT_2027::" + String(pass));
+            }
+        } catch (e) {}
+        return legacyHashPassword(pass);
     }
 
     var BUILTIN_HASHES = {};
@@ -1061,7 +1090,7 @@
             var accNum = await getNextAccountNumber();
             var userObj = {
                 nick: nick,
-                passHash: hashPassword(pass),
+                passHash: await hashPassword(pass),
                 accountNumber: accNum,
                 createdAt: Date.now(),
                 subscription: null
@@ -1127,7 +1156,18 @@
                 msg.textContent = "Аккаунт с таким никнеймом не найден.";
                 return;
             }
-            if (user.passHash !== hashPassword(pass)) {
+            var passOk = false;
+            var newHash = await hashPassword(pass);
+            if (user.passHash === newHash) {
+                passOk = true;
+            } else if (user.passHash === legacyHashPassword(pass)) {
+                passOk = true;
+                var migrated = newHash;
+                if (cloudReady && db) { try { await db.ref("users/" + key + "/passHash").set(migrated); } catch(e){} }
+                else { reloadLocalUsers(); if (localState.users[key]) { localState.users[key].passHash = migrated; saveLocal(); } }
+                user.passHash = migrated;
+            }
+            if (!passOk) {
                 msg.classList.add("msg-err");
                 msg.textContent = "Неверный пароль.";
                 return;
@@ -1230,31 +1270,47 @@
     /* =========================================================
        8. ПОДПИСКА
     ========================================================= */
+    function hasActiveSubscription(sub) {
+        if (!sub) return false;
+        if (sub.until === "forever") return true;
+        return Date.now() < Number(sub.until || 0);
+    }
+
     function renderAccount() {
         if (!currentUser) return;
         var nickEl = document.getElementById("profileNick");
         var numEl = document.getElementById("profileAccountNum");
         if (nickEl) nickEl.textContent = currentUser.nick;
-        if (numEl) numEl.textContent = "(Аккаунт " + (currentUser.accountNumber || "?") + ")";
+        if (numEl) numEl.textContent = "(Аккаунт №" + (currentUser.accountNumber || "?") + ")";
 
         var badge = document.getElementById("subscriptionBadge");
         if (!badge) return;
 
         var sub = currentUser.subscription;
+        var active = hasActiveSubscription(sub);
         if (!sub) {
             badge.textContent = "Подписка не активна";
             badge.className = "sub-badge";
         } else if (sub.until === "forever") {
-            badge.textContent = "Подписка активна: НАВСЕГДА ⭐";
+            badge.textContent = "Подписка активна: Навсегда ✓";
             badge.className = "sub-badge sub-active";
-        } else if (Date.now() < sub.until) {
+        } else if (active) {
             var date = new Date(sub.until).toLocaleDateString("ru-RU");
-            badge.textContent = "Подписка активна (" + sub.label + ") до " + date;
+            badge.textContent = "Подписка активна (" + (sub.label||"") + ") до " + date;
             badge.className = "sub-badge sub-active";
         } else {
             badge.textContent = "Срок подписки истёк";
             badge.className = "sub-badge";
         }
+
+        var dl = document.getElementById("launcherDownloadCard");
+        if (dl) dl.style.display = active ? "block" : "none";
+        var btn = document.getElementById("launcherDownloadBtn");
+        var btn2 = document.querySelector('a[download="Setup_KvantVisuals.exe"]');
+        if (btn) btn.href = active ? "./KvantVisuals.exe" : "#";
+        if (btn2) btn2.href = active ? "./Setup_KvantVisuals.exe" : "#";
+        var dv = document.getElementById("launcherVersion");
+        if (dv && active) fetch('./version.json', {cache:'no-store'}).then(r=>r.json()).then(v=>{ dv.textContent = v.version || '1.0.0'; }).catch(()=>{});
     }
 
     async function activateSubscription() {
@@ -1430,12 +1486,21 @@
         if (modal) modal.classList.remove("active");
     }
 
-    function submitAdminModal() {
+    async function submitAdminModal() {
         var input = document.getElementById("modalAdminCodeInput");
         var msg = document.getElementById("modalAdminMsg");
         var raw = input ? input.value : "";
 
-        if (normalizeAdminInput(raw) === normalizeAdminInput(ADMIN_CODE_RAW)) {
+        var adminInput = normalizeAdminInput(raw);
+        var adminOk = false;
+        try {
+            if (window.crypto && crypto.subtle) {
+                var h = await sha256Hex("KVANT_ADMIN::" + adminInput);
+                adminOk = (h === ADMIN_CODE_HASH);
+            }
+        } catch (e) {}
+        if (!adminOk) { try { adminOk = (hashCode("ADMIN::"+adminInput) === "0"); } catch(e){} }
+        if (adminOk) {
             localState.isAdmin = true;
             saveLocal();
             closeAdminModal();
